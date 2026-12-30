@@ -10,7 +10,7 @@ python3 -B -m tests.display "$game"
 python3 -B -m tests.engine "$game"
 ```
 
-The first command includes 22 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s`. This step requires GNU binutils for ELF i386. The assembly test skips if those tools are unavailable.
+The first command includes 25 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s`. This step requires GNU binutils for ELF i386. The assembly test skips if those tools are unavailable.
 
 The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1366×768, 1600×900, 1280×1024, 1920×1080, 2560×1440, 3440×1440 and 3840×2160. It reopens every generated archive and checks screen bounds, control images, position changes, resolution captions, section permissions, checksums and the original executable hash. On extended backgrounds and the sidebar, it compares every original image span after conversion to RGB565, including alpha where present. The frame uses spare palette slots or duplicates of existing 16-bit colors. Index zero remains reserved.
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from h4k import hooks, resources
 from h4k.patch import Image, checksum
-from heroes4k import install, resolution, stem
+from heroes4k import install, main, resolution, stem
 
 
 class Builder(unittest.TestCase):
@@ -79,6 +79,46 @@ class Builder(unittest.TestCase):
             install(self.root, self.files)
         self.assertFalse((self.root / "Data/Example.h4r").exists())
         self.assertEqual((self.root / "Example.exe").read_bytes(), b"arrived during install")
+        self.assertFalse((self.root / "h4ksv").exists())
+
+    def test_preserve_save_during_rollback(self):
+        save = self.root / "h4ksv" / "manual.h4s"
+        original = Path.open
+
+        def fail(path, mode="r", *args, **kwargs):
+            if path.name == "Example.exe" and mode == "xb":
+                save.write_bytes(b"keep")
+                raise OSError("write failed")
+            return original(path, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", fail), self.assertRaisesRegex(OSError, "write failed"):
+            install(self.root, self.files)
+        self.assertFalse((self.root / "Data/Example.h4r").exists())
+        self.assertEqual(save.read_bytes(), b"keep")
+
+        save.unlink()
+        with patch.object(Path, "open", fail), patch.object(Path, "write_bytes"), self.assertRaises(
+            OSError
+        ):
+            install(self.root, self.files)
+        self.assertTrue(save.parent.is_dir())
+
+    def test_launcher_preflight_and_verification(self):
+        args = ["--game", str(self.root), "--launcher"]
+        with patch("heroes4k.prepare", side_effect=lambda *a: self.files.copy()), patch(
+            "sys.stdout", new_callable=io.StringIO
+        ), patch("sys.stderr", new_callable=io.StringIO):
+            script = self.root / "Heroes4K.cmd"
+            app = self.root / "Heroes4K.pyzw"
+            self.assertEqual(main(args + ["--dry-run"]), 0)
+            self.assertFalse(app.exists())
+            self.assertEqual(main(args), 0)
+            self.assertTrue(app.is_file())
+            self.assertEqual(main(args + ["--verify"]), 0)
+            script.write_bytes(b"local script")
+            self.assertEqual(main(args + ["--verify"]), 1)
+            self.assertEqual(main(args), 1)
+            self.assertEqual(script.read_bytes(), b"local script")
 
     @unittest.skipIf(os.name == "nt", "Symlink creation depends on Windows privileges")
     def test_dangling_output_link(self):

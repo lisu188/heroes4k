@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import launcher
 from heroes4k import resolution
-from tools.package import package
+from tools.package import ROOT, launcher_files, package
 
 
 class Launcher(unittest.TestCase):
@@ -61,6 +61,31 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(run.call_count, 1)
                 self.assertEqual(exe.read_bytes(), b"changed")
 
+    def test_standalone_package_is_all_or_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "portable launcher"
+            dest.mkdir()
+            cmd = dest / "Heroes4K.cmd"
+            cmd.write_bytes(b"keep")
+
+            def run():
+                return subprocess.run(
+                    [sys.executable, "-I", "-B", str(ROOT / "tools/package.py"), str(dest)],
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                )
+
+            self.assertEqual(run().returncode, 1)
+            self.assertEqual(list(dest.iterdir()), [cmd])
+            self.assertEqual(cmd.read_bytes(), b"keep")
+            cmd.unlink()
+            self.assertEqual(run().returncode, 0)
+            self.assertEqual(run().returncode, 0)
+            self.assertEqual({p.name: p.read_bytes() for p in dest.iterdir()}, launcher_files())
+            self.assertIn(b"\r\n", cmd.read_bytes())
+            self.assertNotIn(b"\n", cmd.read_bytes().replace(b"\r\n", b""))
+
     def test_portable_package(self):
         data = package()
         self.assertEqual(package(), data)
@@ -68,6 +93,10 @@ class Launcher(unittest.TestCase):
             self.assertIn("h4k/hooks.py", app.namelist())
             self.assertIn("launcher.py", app.namelist())
             self.assertTrue(all(name.endswith(".py") for name in app.namelist()))
+            for entry in app.infolist():
+                self.assertEqual(entry.create_system, 0)
+                self.assertEqual(entry.compress_type, zipfile.ZIP_STORED)
+                self.assertNotIn(b"\r\n", app.read(entry))
             self.assertIsNone(app.testzip())
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "Heroes4K.pyzw"

@@ -12,7 +12,7 @@ Double-click **`Heroes4K.cmd`** in the checkout. Select the directory containing
 
 The graphical launcher requires Tk, included in a standard Windows Python installation. You can also run `python launcher.py`. On other platforms it offers **Build copy** and **Verify**.
 
-To carry the launcher without a checkout, run `python tools/package.py build` with a fresh output directory. Put the resulting `Heroes4K.cmd` and `Heroes4K.pyzw` together in the game folder. The package contains only Python source and still needs Python installed. Once built, each game copy runs independently of the launcher.
+Use `--launcher` in the command below to install the launcher alongside the game copies. To package just the launcher, run `python tools/package.py build` with a fresh output directory. Put the resulting `Heroes4K.cmd` and `Heroes4K.pyzw` together in the game folder. The package contains only Python source and still needs Python installed. Once built, each game copy runs independently of the launcher.
 
 ### Command line
 
@@ -20,7 +20,7 @@ Run these commands in the directory containing `heroes4k.py`.
 
 ```powershell
 $game = 'C:\Program Files (x86)\GOG Galaxy\Games\HoMM 4 Complete'
-py -3 heroes4k.py --game $game -r 1920x1080 -r 2560x1440 -r 3840x2160
+py -3 heroes4k.py --game $game --launcher -r 1920x1080 -r 2560x1440 -r 3840x2160
 ```
 
 On Linux or WSL, use `python3` and the mounted installation path. For example, to build only 4K, the default size, run
@@ -48,10 +48,10 @@ Pick a size that your desktop and DirectDraw driver support. The game can force 
 
 ## Keep your original game
 
-* `--dry-run` builds in memory and checks for conflicts. `--verify` reads back all requested files and compares them with a fresh build. Use the same `-r` flags as during installation.
+* `--dry-run` builds in memory and checks for conflicts. `--verify` reads back all requested files and compares them with a fresh build. Repeat the same `-r` flags and include `--launcher` to verify the two launcher files too.
 * Each executable needs its matching file in `Data`, for example `Data/Heroes4K.h4r`. The builder verifies the local assets and will not replace a different file. Move older mod files aside before rebuilding. Keep generated files private.
 * Start `heroes4.exe` to play the original. The mod uses `h4ksv` for saves and `Data/h4k_scores.dat` for scores. Other preferences, including fullscreen, are shared. Back up saves before experimenting. Already-applied map actions and previously credited income cannot be reconstructed.
-* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files and `Heroes4K-Readme.txt`. Preserve the save folder and scores.
+* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files and `Heroes4K-Readme.txt`. If installed, the `Heroes4K.cmd` and `Heroes4K.pyzw` pair can also be removed. Preserve the save folder and scores.
 
 The supported build is English GOG Complete, Winds of War 3.0WoW, GOG build `57915408093044786`. Its `heroes4.exe` SHA-256 is `b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87`. The builder also checks `Readme.txt`, `Data/text.h4r` and the specific screen resources it reads from `heroes4.h4r` and `updates.h4r`. Other languages, combined mods and mixed-version multiplayer are untested.
 

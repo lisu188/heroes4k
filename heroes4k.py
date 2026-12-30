@@ -6,6 +6,7 @@ import os
 import re
 import sys
 import zlib
+from contextlib import suppress
 from pathlib import Path
 
 from h4k.modes import MAX_SIZE, layout_for
@@ -53,13 +54,14 @@ def check_path(path, root):
         raise ValueError(f"Refusing a redirected output: {path}")
 
 
-def install(root, artifacts, check=False, dry_run=False):
+def install(root, artifacts, check=False, dry_run=False, *, create_saves=True):
     """Check all destinations before creating anything. Never replace a file."""
     root = root.resolve(strict=True)
     saves = root / "h4ksv"
-    check_path(saves, root)
-    if saves.exists() and not saves.is_dir():
-        raise ValueError(f"Save path is not a directory: {saves}")
+    if create_saves:
+        check_path(saves, root)
+        if saves.exists() and not saves.is_dir():
+            raise ValueError(f"Save path is not a directory: {saves}")
     pending = {}
     for relative, content in artifacts.items():
         target = root / relative
@@ -73,19 +75,23 @@ def install(root, artifacts, check=False, dry_run=False):
                 raise ValueError(f"Existing output differs. Move it aside first: {target}")
         else:
             pending[target] = content
-    if check and (pending or not saves.exists()):
+    if check:
         missing = [str(p) for p in pending]
-        if not saves.exists():
+        if create_saves and not saves.exists():
             missing.append(str(saves))
-        raise ValueError("Missing output: " + ", ".join(missing))
+        if missing:
+            raise ValueError("Missing output: " + ", ".join(missing))
     if dry_run or check:
         return
 
     # Install each archive before its executable. Roll back only our own new
     # files on failure, leaving pre-existing outputs and save directories alone.
     created = []
+    new_saves = None
     try:
-        saves.mkdir(exist_ok=True)
+        if create_saves and not saves.exists():
+            saves.mkdir()
+            new_saves = saves.stat()
         for target, content in pending.items():
             with target.open("xb") as out:
                 created.append((target, os.fstat(out.fileno())))
@@ -94,12 +100,18 @@ def install(root, artifacts, check=False, dry_run=False):
                 raise OSError(f"Could not verify {target} after writing")
     except BaseException:
         for target, original in reversed(created):
-            if (
-                not target.is_symlink()
-                and target.is_file()
-                and os.path.samestat(target.stat(), original)
-            ):
-                target.unlink()
+            with suppress(OSError):
+                if (
+                    not target.is_symlink()
+                    and target.is_file()
+                    and os.path.samestat(target.stat(), original)
+                ):
+                    target.unlink()
+        # A concurrent save or a replacement directory must survive rollback.
+        if new_saves is not None:
+            with suppress(OSError):
+                if not saves.is_symlink() and os.path.samestat(saves.stat(), new_saves):
+                    saves.rmdir()
         raise
 
 
@@ -130,6 +142,11 @@ def main(args=None):
         type=resolution,
         help="Output mode, e.g. 1920x1080. Repeat for more. Default: 3840x2160",
     )
+    parser.add_argument(
+        "--launcher",
+        action="store_true",
+        help="Include the portable Windows launcher beside the game copies",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--verify", action="store_true", help="Compare installed outputs without writing"
@@ -140,6 +157,10 @@ def main(args=None):
     try:
         root = opt.game.resolve(strict=True)
         files = prepare(root, sizes)
+        if opt.launcher:
+            from tools.package import launcher_files
+
+            files.update(launcher_files())
         install(root, files, opt.verify, opt.dry_run)
     except (OSError, EOFError, ValueError, zlib.error) as error:
         print(f"Heroes4K: {error}", file=sys.stderr)
