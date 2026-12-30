@@ -1,0 +1,129 @@
+"""Installation and format tests using synthetic data, with no game dependency."""
+
+import argparse
+import io
+import os
+import shutil
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from h4k import hooks, resources
+from h4k.patch import Image, checksum
+from heroes4k import install, resolution, stem
+
+
+class Builder(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        (self.root / "Data").mkdir()
+        self.files = {"Data/Example.h4r": b"demo", "Example.exe": b"test"}
+
+    def test_sizes_and_names(self):
+        self.assertEqual(stem(resolution("3840x2160")), "Heroes4K")
+        self.assertEqual(stem(resolution("2560X1440")), "Heroes4K-2560x1440")
+        self.assertEqual(resolution("1280x720"), (1280, 720))
+        self.assertEqual(resolution("1366x768"), (1366, 768))
+        for value in (
+            "1280x718",
+            "1280x721",
+            "1024x768",
+            "1921x1080",
+            "3840x2161",
+            "4096x2160",
+            "../4k",
+            "1920x1080x4",
+        ):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                resolution(value)
+
+    def test_wrong_game(self):
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            Image(b"not the target build")
+
+    def test_preflight(self):
+        (self.root / "Example.exe").write_bytes(b"keep")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            install(self.root, self.files)
+        self.assertEqual((self.root / "Example.exe").read_bytes(), b"keep")
+        self.assertFalse((self.root / "Data/Example.h4r").exists())
+        self.assertFalse((self.root / "h4ksv").exists())
+
+    def test_preserve_saves_and_existing_results(self):
+        install(self.root, self.files, dry_run=True)
+        self.assertFalse((self.root / "Example.exe").exists())
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            install(self.root, self.files, check=True)
+        install(self.root, self.files)
+        save = self.root / "h4ksv" / "manual.h4s"
+        save.write_bytes(b"saved game")
+        before = (self.root / "Example.exe").stat()
+        install(self.root, self.files)
+        install(self.root, self.files, check=True)
+        self.assertEqual(save.read_bytes(), b"saved game")
+        self.assertEqual((self.root / "Example.exe").stat().st_mtime_ns, before.st_mtime_ns)
+
+    def test_exclusive_create_race(self):
+        original = Path.open
+
+        def fail(path, mode="r", *args, **kwargs):
+            if path.name == "Example.exe" and mode == "xb":
+                path.write_bytes(b"arrived during install")
+            return original(path, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", fail), self.assertRaises(FileExistsError):
+            install(self.root, self.files)
+        self.assertFalse((self.root / "Data/Example.h4r").exists())
+        self.assertEqual((self.root / "Example.exe").read_bytes(), b"arrived during install")
+
+    @unittest.skipIf(os.name == "nt", "Symlink creation depends on Windows privileges")
+    def test_dangling_output_link(self):
+        (self.root / "Example.exe").symlink_to(self.root / "other")
+        with self.assertRaisesRegex(ValueError, "redirected"):
+            install(self.root, self.files)
+        self.assertFalse((self.root / "other").exists())
+
+    def test_checksum(self):
+        self.assertEqual(checksum(b"\xff\xff\x02\x00"), 6)
+        self.assertEqual(checksum(b"\0\0\0\0"), 4)
+
+    @unittest.skipUnless(
+        os.name == "posix" and all(shutil.which(x) for x in ("as", "ld", "nm")),
+        "GNU binutils required to reassemble",
+    )
+    def test_assembly_is_current(self):
+        from tools.assemble import generate
+
+        self.assertEqual(Path(hooks.__file__).read_text(encoding="ascii"), generate())
+        self.assertEqual(hooks.ENTRY["resource_name"], hooks.BASE + len(hooks.CODE))
+
+
+class Resources(unittest.TestCase):
+    def test_archive_round_trip(self):
+        items = {"layers.test.h4d": b"123" * 19000, "table.demo.h4d": bytes(range(256))}
+        packed = resources.archive(items)
+        src = io.BytesIO(packed)
+        index = resources.directory(src)
+        self.assertEqual({k: resources.member(src, index, k) for k in index}, items)
+        self.assertEqual(packed, resources.archive(dict(reversed(list(items.items())))))
+
+    def test_table_index_preserved(self):
+        rows = [[b"A", b"\x81", b"alpha"], [b"Z", b"", b"\x00"]]
+        suffix = struct.pack("<III", 2, 1, 0)
+        data = resources.encode_table(rows, suffix)
+        self.assertEqual(resources.decode_table(data), (rows, suffix))
+
+    def test_bad_archive(self):
+        for bad in (b"H4R\x05", b"not a game file", b"H4R\x05" + struct.pack("<II", 8, 99999)):
+            with self.assertRaises(ValueError):
+                resources.directory(io.BytesIO(bad))
+        with self.assertRaises(ValueError):
+            resources.member(io.BytesIO(b"short"), {"x": (0, 60, 60, 0)}, "x")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,198 @@
+"""Display regression tests running the generated copy's real x86 branches.
+
+The test VM has no Windows desktop. Record calls at the Win32/DirectDraw and
+window boundaries and check the arguments the game actually passes to them.
+"""
+
+import sys
+import unittest
+from pathlib import Path
+
+from h4k import hooks
+from h4k.modes import LAYOUTS, layout_for
+from h4k.patch import Image
+from .x86 import asm, run
+
+# Buffers at 0x200000 and 0x210000 are empty scratch space in the test VM.
+# Observe SetMode and the game window's new client rectangle.
+set_mode = """
+    mov eax, [esp+4]
+    mov [0x200000], eax
+    mov eax, [esp+8]
+    mov [0x200004], eax
+    movzx eax, byte ptr [esp+16]
+    mov [0x200008], eax
+    ret
+"""
+resize = """
+    mov edx, [esp+4]
+    mov eax, [edx+8]
+    sub eax, [edx]
+    mov [0x20000c], eax
+    mov eax, [edx+12]
+    sub eax, [edx+4]
+    mov [0x200010], eax
+    ret 8
+"""
+window = """
+    mov eax, [esp+4]
+    mov dword ptr [eax], 19
+    mov dword ptr [eax+4], 23
+    mov edx, [0xad2508]
+    add edx, 19
+    mov [eax+8], edx
+    mov edx, [0xad250c]
+    add edx, 23
+    mov [eax+12], edx
+    ret
+"""
+
+
+def rectangle(first):
+    return asm(f"""
+        mov eax, [esp+{first}]
+        mov [0x200000], eax
+        mov eax, [esp+{first+4}]
+        mov [0x200004], eax
+        ret
+    """)
+
+
+def words(base, count):
+    return "".join(f"mov eax, [{base+4*i}]\ncall put\n" for i in range(count))
+
+
+def mode_case(w, h, fullscreen):
+    return f"""
+    mov dword ptr [0x210100], {w}
+    mov dword ptr [0x2100fc], {fullscreen}
+    xor ebx, ebx
+    mov esi, 0x210000
+    call 0x773e7a
+    {words(0x200000, 5)}
+    mov ebx, 0x210000
+    xor edi, edi
+    call 0x4b56eb
+    {words(0x200000, 5)}
+    mov dword ptr [0xad2508], {w}
+    mov dword ptr [0xad250c], {h}
+    push 0xad2508
+    call 0x584260
+    add esp, 4
+    call put
+    mov dword ptr [0x210090], 0
+    mov dword ptr [0x210098], {w}
+    xor ebx, ebx
+    mov esi, 0x210000
+    mov edi, esi
+    call 0x4a359b
+    {words(0x2100cc, 2)}
+    mov esi, {w}
+    call {hooks.ENTRY['guild_class']}
+    setl bl
+    setg bh
+    movzx eax, bx
+    call put
+    push 20
+    push 10
+    push 0
+    call {hooks.ENTRY['menu_picture']}
+    {words(0x200000, 2)}
+    add esp, 12
+    push 20
+    push 10
+    push 0
+    call {hooks.ENTRY['town_picture']}
+    {words(0x200000, 2)}
+    add esp, 12
+    push 20
+    push 10
+    call {hooks.ENTRY['battlefield']}
+    {words(0x200000, 2)}
+    add esp, 8
+    push 0x200000
+    call {hooks.ENTRY['town_size']}
+    add esp, 4
+    {words(0x200000, 4)}
+    """
+
+
+# Original blocks up to the point where they rejoin the calling function.
+def block(begin, end):
+    return [(begin, end), (end, asm("ret"))]
+
+
+class Display(unittest.TestCase):
+    def test_change_modes(self):
+        stock = (GAME / "heroes4.exe").read_bytes()
+        ranges = [
+            *block(0x73D922, 0x73D986),
+            *block(0x773E7A, 0x773F5E),
+            *block(0x4B56EB, 0x4B57CB),
+            *block(0x4A359B, 0x4A35ED),
+            (0x584260, 0x584295),
+            (0x8D3750, asm(set_mode)),
+            (0x71EEE0, asm(resize)),
+            (0x8D2E20, asm(window)),
+            (0x599EA0, rectangle(8)),
+            (0x597E50, rectangle(8)),
+            (0x5A6500, rectangle(4)),
+            (0x63BE00, 0x63C03F),
+            (0x8D98A0, asm("mov eax, [esp+4]\nret")),
+        ]
+        for size in [
+            (1280, 720),
+            (1280, 800),
+            (1366, 768),
+            (1600, 900),
+            (1920, 1080),
+            (2560, 1440),
+            (3440, 1440),
+            (3840, 2160),
+        ]:
+            selected = layout_for(*size)
+            patched = Image(stock)
+            patched.gameplay()
+            patched.display(*size)
+            image = patched.finish()
+            code = f"""
+                sub esp, 0x100
+                call 0x73d922
+                mov eax, [esp+0x4c-4]
+                call put
+                mov eax, esi
+                call put
+                mov byte ptr [0xaaf0bc], 1
+                mov dword ptr [0xaaf0b8], 0x210000
+                push 16
+                call {hooks.ENTRY['initial_surface']}
+                call put
+                {words(0xaaf10c,1)}
+                {words(0xaaf104,1)}
+                {words(0xaaf0fc,1)}
+                mov dword ptr [0xaaf10c], 0x7c00
+                call {hooks.ENTRY['initial_surface']}
+                add esp, 4
+                {words(0xaaf10c,1)}
+            """
+            expected = [*size, 16, 0xF800, 0x07E0, 0x001F, 0x7C00]
+            for slot, x, y in LAYOUTS:
+                if slot != selected.slot and size[0] == x:
+                    continue
+                w, h = size if slot == selected.slot else (x, y)
+                dx, dy = (w - x) // 2, (h - y) // 2
+                for fullscreen in (0, 1):
+                    code += mode_case(w, h, fullscreen)
+                    expected += [w, h, fullscreen, w, h] * 2
+                    expected += [slot, (w - 800) // 2, (h - 600) // 2, (1, 0, 256)[slot]]
+                    expected += [10 + dx, 20 + dy, 10 + dx, 20, 10 + dx, 20 + dy]
+                    expected += [19, 23, 19 + x, 23 + y]
+            with self.subTest(resolution=size):
+                self.assertEqual(run(image, code, ranges), expected)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or not __debug__:
+        sys.exit("Run python3 -m tests.display /path/to/game")
+    GAME = Path(sys.argv.pop())
+    unittest.main(verbosity=2)
