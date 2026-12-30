@@ -18,17 +18,21 @@ The last two commands require Linux, GNU binutils and `qemu-system-i386`. A 32 M
 
 ## Paired gameplay checks
 
-The game routines are exercised with the same inputs before and after the patch. Addresses are virtual addresses in the supported build. Each of the 337 cases runs once per image.
+The game routines are exercised with the same inputs before and after the patch. Addresses are virtual addresses in the supported build. With all five original maps installed, each of the 362 cases runs once per image. The two map checks skip when their scenarios are absent. They verify the file hashes before reading any records.
 
 | Cases | Code under test | Example result |
 |---:|---|---|
 | 40 | Saved luck and morale at `0x81F16E` and combat caps | Reloaded −1 stays −1 instead of reaching +10. |
+| 23 | Pending morale records from three installed scenarios | Eleven penalties keep their sign. Twelve +6 controls still give +6 across two target types. |
 | 160 | Saved population at `0x81F709`, all eight dwelling slots | A decrease of 3 from 10 leaves 7. A 40,000 increase keeps its sign. |
 | 38 | Hiring at `0x470C61`, daily update at `0x470DF0` | Idle periods through 365 days and save round trips leave a seven-update wait. |
 | 27 | Town initialization at `0x89A997` and the Prison control | Three map formats, including explicitly built and disabled structures. |
+| 2 | Custom town building records from the installed maps | The disabled Prison stays unavailable in both towns, and both Taverns remain disabled. |
 | 72 | Overview forecast at `0x7E1163` and subtotal at `0x7E14EB` | A 500-gold hall plus 780 from a hero gives 1,280, including inside the town. At the 2× computer setting the adjusted credit is 2,560. |
 
-These are routine tests. They do not simulate entire campaigns or all player interactions.
+The morale tests use **Escape from Biggun’s Playground**, **Black Jack** and **Who First**. The first map has three −1 actions. The other two have eight −6 actions between them. The original routines restore the raw penalties as 255 and 250, both capped to +10 for a susceptible unit. The mod restores −1 and −6. The town tests use **In War with the In-Laws** and **Vengeance of the Undead**.
+
+These checks replay the selected records through the game routines with small in-memory objects. They stop after calculating the combat modifier or reading the Prison control, before a full battle or prisoner exchange. The maps stay local.
 
 ## Play checks
 
