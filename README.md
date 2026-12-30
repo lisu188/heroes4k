@@ -1,1 +1,62 @@
 # Heroes4K
+
+Heroes4K builds separate Windows copies of **Heroes of Might and Magic IV Complete** with a larger adventure map and five gameplay fixes. It supports even dimensions from **1280×720 to 3840×2160**. You supply an English GOG installation. No game executable, artwork, map or audio is included.
+
+## Play
+
+Use Python 3.9 or later. Installation needs only the standard library. Run these commands in the directory containing `heroes4k.py`. Close the game before installing.
+
+```powershell
+$game = 'C:\Program Files (x86)\GOG Galaxy\Games\HoMM 4 Complete'
+py -3 heroes4k.py --game $game -r 1920x1080 -r 2560x1440 -r 3840x2160
+```
+
+On Linux or WSL, use `python3` and the mounted installation path. For example, to build only 4K, the default size, run
+
+```bash
+game='/mnt/c/Program Files (x86)/GOG Galaxy/Games/HoMM 4 Complete'
+python3 heroes4k.py --game "$game"
+```
+
+Launch a copy directly from the game folder. The copies can coexist. Each launches at its own size. The game keeps its three resolution slots and replaces one with the new size.
+
+| Example | Launch | Original slot used |
+|---|---|---|
+| 1280×720 | `Heroes4K-1280x720.exe` | 800×600 |
+| 1366×768 | `Heroes4K-1366x768.exe` | 1024×768 |
+| 1600×900 | `Heroes4K-1600x900.exe` | 1024×768 |
+| 1920×1080 | `Heroes4K-1920x1080.exe` | 1280×1024 |
+| 2560×1440 | `Heroes4K-2560x1440.exe` | 1280×1024 |
+| 3440×1440 | `Heroes4K-3440x1440.exe` | 1280×1024 |
+| 3840×2160 | `Heroes4K.exe` | 1280×1024 |
+
+The adventure map expands at the original pixel scale. The right-hand controls and their click targets move together. Fixed pictures, menus, towns and battles use the original layout centered on the wider screen. Text may look small on a high-density monitor. A 1280-wide build under 1024 pixels tall disables the conflicting stock 1280×1024 entry because several game windows only check the width.
+
+Pick a size that your desktop and DirectDraw driver support. The game can force fullscreen when a window would not fit. The campaign editor is unchanged.
+
+## Keep your original game
+
+* `--dry-run` builds in memory and checks for conflicts. `--verify` reads back all requested files and compares them with a fresh build. Use the same `-r` flags as during installation.
+* Each executable needs its matching file in `Data`, for example `Data/Heroes4K.h4r`. The builder verifies the local assets and will not replace a different file. Move older mod files aside before rebuilding. Keep generated files private.
+* Start `heroes4.exe` to play the original. The mod uses `h4ksv` for saves and `Data/h4k_scores.dat` for scores. Other preferences, including fullscreen, are shared. Back up saves before experimenting. Already-applied map actions and previously credited income cannot be reconstructed.
+* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files and `Heroes4K-Readme.txt`. Preserve the save folder and scores.
+
+The supported build is English GOG Complete, Winds of War 3.0WoW, GOG build `57915408093044786`. Its `heroes4.exe` SHA-256 is `b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87`. The builder also checks `Readme.txt`, `Data/text.h4r` and the specific screen resources it reads from `heroes4.h4r` and `updates.h4r`. Other languages, combined mods and mixed-version multiplayer are untested.
+
+## Fixes
+
+| Problem | Behavior in Heroes4K |
+|---|---|
+| Pending morale or luck decreases could become bonuses on reload | Restores the decrease sign while preserving zero and large increases. |
+| A dwelling population decrease could add over 65,000 units on reload | Reconstructs the signed change from the action type and stored word. |
+| Idle days shortened a standalone Tavern's cooldown | Starts a seven-day wait on hire. Unused days no longer accrue. |
+| Town initialization built a disabled Prison | Honors the allowed flag and keeps explicitly prebuilt Prisons. |
+| Kingdom Overview omitted income from units in town | Includes occupants in the total and town subtotal. The computer's difficulty adjustment uses the same forecast. Base income is still paid once. |
+
+The local overlay also corrects the Ankh of Life bonus, Grandmaster Melee defense divisor, Undead Transformer results and Sanctuary duration and shared recast timer. A separate `Heroes4K-Readme.txt` clarifies Sanctuary and the boundary between Hundreds and Host. The corrections describe the existing combat rules.
+
+## Validation and references
+
+See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. This is an experimental mod. Full Windows gameplay and the GOG display wrapper still need verification.
+
+The separate-copy approach follows [Pharaoh HD](https://github.com/lisu188/pharaoh-hd). [Verok's HD mod](https://heroes3wog.net/heroes-of-might-and-magic-iv-hd-resolution-mod-by-verok/) and [HoMM4Recomp's research](https://github.com/GameRecomp/HoMM4Recomp/blob/main/docs/RESEARCH.md) informed the screen classes, layer formats and centering. The [Equilibris change log](https://heroes3wog.net/heroes-4-equilibris-mod-hd-beta-release/) provided leads for the gameplay investigation. Heroes4K needs none of those projects at runtime.

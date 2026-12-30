@@ -1,0 +1,41 @@
+# Validation
+
+Run from the checkout. The installer uses only the Python standard library. The game-backed checks below read a matching installation and leave all generated game files in memory.
+
+```bash
+game='/mnt/c/Program Files (x86)/GOG Galaxy/Games/HoMM 4 Complete'
+python3 -B -m unittest -v
+python3 -B -m tests.installation "$game"
+python3 -B -m tests.display "$game"
+python3 -B -m tests.engine "$game"
+```
+
+The first command tests the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts and reproducible assembly. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s`. This step requires GNU binutils for ELF i386. The assembly test skips if those tools are unavailable.
+
+The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1366×768, 1600×900, 1280×1024, 1920×1080, 2560×1440, 3440×1440 and 3840×2160. It reopens every generated archive and checks screen bounds, unmodified control images, position changes, resolution captions, section permissions, checksums and the original executable hash.
+
+The last two commands require Linux, GNU binutils and `qemu-system-i386`. A 32 MiB diskless guest executes selected x86 code from the local game and the generated copy at their original virtual addresses. Tests supply minimal objects, stream operations and window callbacks. The display checks cover startup, missing color masks, selection in Game Settings and both mode-change paths, including the dimensions passed to DirectDraw and to the game windows. They also check offsets and town scaling in the original modes that remain available. No game assets go into the repository.
+
+## Paired gameplay checks
+
+The game routines are exercised with the same inputs before and after the patch. Addresses are virtual addresses in the supported build. Each of the 337 cases runs once per image.
+
+| Cases | Code under test | Example result |
+|---:|---|---|
+| 40 | Saved luck and morale at `0x81F16E` and combat caps | Reloaded −1 stays −1 instead of reaching +10. |
+| 160 | Saved population at `0x81F709`, all eight dwelling slots | A decrease of 3 from 10 leaves 7. A 40,000 increase keeps its sign. |
+| 38 | Hiring at `0x470C61`, daily update at `0x470DF0` | Idle periods through 365 days and save round trips leave a seven-update wait. |
+| 27 | Town initialization at `0x89A997` and the Prison control | Three map formats, including explicitly built and disabled structures. |
+| 72 | Overview forecast at `0x7E1163` and subtotal at `0x7E14EB` | A 500-gold hall plus 780 from a hero gives 1,280, including inside the town. At the 2× computer setting the adjusted credit is 2,560. |
+
+These are routine tests. They do not simulate entire campaigns or all player interactions.
+
+## Play checks
+
+1. Launch the desired executable. Confirm the centered intro, open Options and verify the selected size. Accept the settings, then select New Game and a scenario with a starting town.
+2. Check the adventure frame on each edge. Scroll, move a hero, select through the minimap and check the income total. Open a town, then return to the same map.
+3. Save and reload, verify the save path, end a turn and enter combat. Check the battlefield, spell help, cursor and exit controls.
+4. Where the driver offers another slot, change resolution from the menu and the adventure screen. Confirm that labels, pointer coordinates and artwork still agree.
+5. Exit and launch the original game to check isolation. Keep all personal saves and screenshots outside the repository.
+
+A Wine 9.0 test under QEMU reached the 3840×2160 menu, confirmed the selected caption and opened the scenario picker with normal mouse input. Fullscreen Wine GDI on a 24-bit Xvfb desktop performed very slow full-frame conversions during map loading. That run does not establish a playable frame rate. The GOG Windows DirectDraw wrapper, physical display behavior, campaign completion and multiplayer remain unverified.
