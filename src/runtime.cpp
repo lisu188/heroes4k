@@ -4,6 +4,7 @@
 
 namespace {
 struct Draw;
+struct Clipper;
 using Result = int;
 using Create = Result(__attribute__((stdcall)) *)(void *, Draw **, void *);
 using Query = Result(__attribute__((stdcall)) *)(Draw *, const void *, void **);
@@ -12,11 +13,39 @@ using RefCount = unsigned(__attribute__((stdcall)) *)(Draw *);
 struct Interface {
     Query query;
     RefCount add_ref, release;
+    void *compact;
+    Result (__attribute__((stdcall)) *create_clipper)(Draw *, unsigned, Clipper **, void *);
 };
 
 struct Draw {
     const Interface *methods;
 };
+
+struct ClipperMethods {
+    void *query, *add_ref;
+    unsigned (__attribute__((stdcall)) *release)(Clipper *);
+    void *other[5];
+    Result (__attribute__((stdcall)) *attach)(Clipper *, unsigned, void *);
+};
+struct Clipper {
+    const ClipperMethods *methods;
+};
+
+struct PixelFormat {
+    unsigned size, flags, four_cc, bits, masks[4];
+};
+struct Surface;
+struct SurfaceMethods {
+    void *other[21];
+    Result (__attribute__((stdcall)) *get_format)(Surface *, PixelFormat *);
+};
+struct Surface {
+    const SurfaceMethods *methods;
+};
+static_assert(__builtin_offsetof(Interface, create_clipper) == 0x10);
+static_assert(__builtin_offsetof(ClipperMethods, attach) == 0x20);
+static_assert(__builtin_offsetof(SurfaceMethods, get_format) == 0x54);
+static_assert(sizeof(PixelFormat) == 32);
 } // namespace
 
 // The DirectDraw 4 profile asks the original DirectDraw interface for the
@@ -32,6 +61,28 @@ extern "C" Result h4_draw4(Create factory, void **output, const void *iid) {
     first->methods->release(first);
     if (status < 0)
         *output = nullptr;
+    return status;
+}
+
+// The original rendering and cleanup paths already support a null clipper.
+// Publish a window clipper only after both operations succeeded.
+extern "C" Clipper *h4_clipper(Draw *draw, void *window) {
+    Clipper *clipper = nullptr;
+    if (draw->methods->create_clipper(draw, 0, &clipper, nullptr) < 0 || !clipper)
+        return nullptr;
+    if (clipper->methods->attach(clipper, 0, window) < 0) {
+        clipper->methods->release(clipper);
+        return nullptr;
+    }
+    return clipper;
+}
+
+// The original callers read the bit depth even when GetPixelFormat fails.
+// A zero depth selects the existing fallback without consuming stale masks.
+extern "C" Result h4_format(Surface *surface, PixelFormat *format) {
+    const Result status = surface->methods->get_format(surface, format);
+    if (status < 0)
+        format->bits = 0;
     return status;
 }
 

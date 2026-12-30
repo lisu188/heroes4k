@@ -1,6 +1,6 @@
 # Shared display geometry
 
-The source of `hd_geometry.h` and its [MIT notice](LICENSE) is [lisu188/clash-4k](https://github.com/lisu188/clash-4k), files `src/hd_geometry.h` and `LICENSE`. The source was copied from local revision `aadd5720283304b6bd493a124aa8b682306fb710`. The files have the following SHA-256 digests with LF endings.
+The source of `hd_geometry.h` and its [MIT notice](LICENSE) is [lisu188/clash-4k](https://github.com/lisu188/clash-4k), files `src/hd_geometry.h` and `LICENSE`. These copies match the published [header](https://github.com/lisu188/clash-4k/blob/c33d581a90f3cbacf3eabddde18dc3e7b19cbfbf/src/hd_geometry.h) and [license](https://github.com/lisu188/clash-4k/blob/c33d581a90f3cbacf3eabddde18dc3e7b19cbfbf/LICENSE) at commit `c33d581a90f3cbacf3eabddde18dc3e7b19cbfbf`. The files have the following SHA-256 digests with LF endings.
 
 | File | SHA-256 |
 |---|---|

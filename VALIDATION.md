@@ -16,7 +16,11 @@ The second command checks the exact set of changed help fields and verifies the 
 
 The last two commands require Linux, GNU binutils and `qemu-system-i386`. A headless, silent 32 MiB diskless guest executes the original game routines, the DLL-linked copy and the standalone build at their game addresses. The display checks also run the archive loader and verify the overlay comes before the original optional archive. Tests supply minimal objects, stream operations and window callbacks. The display checks cover failed DirectDraw initialization, a missing primary surface, missing color masks, selection in Game Settings and both mode-change paths, including the dimensions passed to DirectDraw and to the game windows. They also check offsets and town scaling in the original modes that remain available. No game assets go into the repository.
 
-The startup test follows the code from `0x8D27FA` through the attempt to create the first drawing surface. The original code can call into DirectDraw with no object, and then use an absent surface to query its pixel format. The tests replace the external calls with counters. Both mod builds take the game’s existing early exit in the two failure cases. With a valid object and surface they follow the original success path.
+The startup test follows the code from `0x8D27FA` through the attempt to create the first drawing surface. The original code can call into DirectDraw with no object, and then use an absent surface to query its pixel format. The tests replace the external calls with counters. Both builds exit early if there is no object, the driver rejects the window’s cooperative level or no primary surface is available. The success case still reaches the next rendering stage.
+
+Windowed setup at `0x8D2CDB` also used the clipper immediately after requesting it. The game already handles a null clipper during drawing, display changes and cleanup. The replacement only publishes a clipper after the driver attaches it to the window. Failed attachment releases the temporary reference. The tests exercise failed creation, a success code with no object, failed attachment and successful attachment.
+
+The three `GetPixelFormat` calls at `0x8D2848`, `0x8D2CC5` and `0x8D2DEF` use two different register pairs. The regression test simulates a failed call that writes a partial 16-bit format. The original sites leave the depth at 16. The two builds return the error with depth zero, skipping the invalid masks. Successful 16-bit queries preserve the original result.
 
 ### Geometry and runtime rules
 
@@ -24,7 +28,7 @@ The host C++17 test covers all 4,765,425 integer width and height pairs from 798
 
 The 1024×768 slot can use heights up to 1022. At 1600×1000 and 1280×1022 the installer previously checked 11 original bytes against a 12-byte replacement. It now verifies the complete padded field and the installation tests check the adjacent control names. The display suite exercises both builds and mode switches at both four-digit heights.
 
-The [shared geometry source](src/shared/ORIGIN.md) is pinned locally. The runtime uses freestanding C++17 for the DirectDraw 4 query, centering, signed action restoration, Tavern counter, Prison flag and income from occupied army slots. Assembly still handles fixed game addresses, register and stack preservation, flags, resource load order and jumps back to the original rendering or failure paths. The income methods use the i386 thiscall ABI in C++.
+The [shared geometry source](src/shared/ORIGIN.md) is pinned locally. The runtime uses freestanding C++17 for window clipper setup, pixel format handling, the DirectDraw 4 query, centering, signed action restoration, Tavern counter, Prison flag and income from occupied army slots. Assembly still handles fixed game addresses, register and stack preservation, flags, resource load order and jumps back to the original rendering or failure paths. The income methods use the i386 thiscall ABI in C++.
 
 ### DirectDraw 4 compatibility
 
@@ -32,7 +36,7 @@ The original Windows 98 SE DirectDraw library in the local test media exports `D
 
 ## DLL and executable layout
 
-The same C++ and assembly build the standalone routines and a PE32 DLL with 17 exports. The new executable preserves the original 12 import descriptors, adds the mod’s named imports and uses small jumps in the aligned end of the code section. The DLL’s address table is in writable, non-executable data. The original executable’s load configuration sits at the start of the next section header, so the builder moves its 64 bytes intact before using that header. See the [Microsoft PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
+The same C++ and assembly build the standalone routines and a PE32 DLL with 20 exports. The new executable preserves the original 12 import descriptors, adds the mod’s named imports and uses small jumps in the aligned end of the code section. The DLL’s address table is in writable, non-executable data. The original executable’s load configuration sits at the start of the next section header, so the builder moves its 64 bytes intact before using that header. See the [Microsoft PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
 
 The test reads the exported names, import thunks and relocation records from the generated files. It exercises the DLL at `0x01500000` in the diskless test VM, away from its preferred base of `0x01200000`. The real Windows loader and DirectDraw are separate play checks. No system DLL is replaced.
 

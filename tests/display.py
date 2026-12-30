@@ -200,29 +200,139 @@ class Display(unittest.TestCase):
             (0x8D281E, asm("mov eax, 1\nret")),
             (0x8D2954, asm("xor eax, eax\nret")),
             (0x8D2C20, asm("inc dword ptr [0x220100]\nret")),
-            (0x220400, asm("xor eax, eax\nret 12")),
+            (0x220400, asm("mov eax, [0x220104]\nret 12")),
         ]
         code = """
             mov dword ptr [0x220000], 0x220300
             mov dword ptr [0x220350], 0x220400
         """
-        for draw, surface in [(0, 0), (0x220000, 0), (0x220000, 0x220800)]:
+        for draw, surface, cooperative in [
+            (0, 0, 0),
+            (0x220000, 0, 0),
+            (0x220000, 0x220800, -1),
+            (0x220000, 0x220800, 0),
+        ]:
             code += f"""
                 mov dword ptr [0xad2544], {draw}
                 mov dword ptr [0xad2548], {surface}
                 mov dword ptr [0x220100], 0
+                mov dword ptr [0x220104], {cooperative}
                 call 0x8d27fa
                 call put
                 mov eax, [0x220100]
                 call put
             """
         stock = (GAME / "heroes4.exe").read_bytes()
-        self.assertEqual(run(stock, code, ranges), [1, 1, 1, 1, 1, 1])
+        self.assertEqual(run(stock, code, ranges), [1, 1, 1, 1, 1, 1, 1, 1])
         for linked in (True, False):
             with self.subTest(linked=linked):
                 patched = Image(stock, linked=linked)
                 patched.display(3840, 2160)
-                self.assertEqual(run(patched.finish(), code, ranges), [0, 0, 0, 1, 1, 1])
+                self.assertEqual(run(patched.finish(), code, ranges), [0, 0, 0, 1, 0, 0, 1, 1])
+
+    def test_window_clipper(self):
+        # The windowed path creates a clipper, attaches it to the game
+        # window and makes it available to the renderer. Simulate both
+        # failures and confirm that only an acquired object is released.
+        ranges = [
+            *block(0x8D2CDB, 0x8D2D00),
+            (
+                0x220000,
+                asm("""
+                    mov edx, [esp+12]
+                    mov eax, [0x230008]
+                    mov [edx], eax
+                    mov eax, [0x230000]
+                    ret 16
+                """),
+            ),
+            (
+                0x220100,
+                asm("""
+                    mov eax, [esp+12]
+                    mov [0x23000c], eax
+                    mov eax, [0x230004]
+                    ret 12
+                """),
+            ),
+            (0x220200, asm("inc dword ptr [0x230010]\nret 4")),
+        ]
+        code = """
+            xor ebx, ebx
+            mov dword ptr [0xad2530], 0x234567
+            mov dword ptr [0xad2544], 0x220800
+            mov dword ptr [0x220800], 0x220700
+            mov dword ptr [0x220710], 0x220000
+            mov dword ptr [0x220900], 0x220600
+            mov dword ptr [0x220620], 0x220100
+            mov dword ptr [0x220608], 0x220200
+        """
+        for create, clipper, attach in [(-1, 0, 0), (0, 0, 0), (0, 0x220900, -2), (0, 0x220900, 0)]:
+            code += f"""
+                mov dword ptr [0x230000], {create}
+                mov dword ptr [0x230004], {attach}
+                mov dword ptr [0x230008], {clipper}
+                mov dword ptr [0x23000c], 0
+                mov dword ptr [0x230010], 0
+                mov dword ptr [0xad2540], -1
+                call 0x8d2cdb
+                {words(0x23000c,2)}
+                {words(0xad2540,1)}
+            """
+        stock = (GAME / "heroes4.exe").read_bytes()
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                patched = Image(stock, linked=linked)
+                patched.display(3840, 2160)
+                self.assertEqual(
+                    run(patched.finish(), code, ranges),
+                    [0, 0, 0, 0, 0, 0, 0x234567, 1, 0, 0x234567, 0, 0x220900],
+                )
+
+    def test_pixel_format(self):
+        # Pixel format queries must not leave the old depth in use on
+        # failure, even if the driver writes partial data. Check all three
+        # original call sites and both register pairs.
+        sites = ((0x8D2848, 5), (0x8D2CC5, 5), (0x8D2DEF, 7))
+        ranges = [
+            (
+                0x220000,
+                asm("""
+                    mov edx, [esp+8]
+                    mov dword ptr [edx+12], 16
+                    mov eax, [0x230000]
+                    ret 8
+                """),
+            )
+        ]
+        code = """
+            mov dword ptr [0x220800], 0x220700
+            mov dword ptr [0x220754], 0x220000
+        """
+        for site, size in sites:
+            ranges.extend(block(site, site + size))
+            registers = (
+                "mov ecx, 0x230100\nmov esi, 0x220800\nmov eax, 0x220700"
+                if site == 0x8D2848
+                else "mov edx, 0x230100\nmov eax, 0x220800\nmov ecx, 0x220700"
+            )
+            for status in (-1, 0):
+                code += f"""
+                    mov dword ptr [0x230000], {status}
+                    mov dword ptr [0x230100], 32
+                    mov dword ptr [0x23010c], -1
+                    {registers}
+                    call {site}
+                    call put
+                    {words(0x23010c,1)}
+                """
+        stock = (GAME / "heroes4.exe").read_bytes()
+        self.assertEqual(run(stock, code, ranges), [-1, 16, 0, 16] * 3)
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                patched = Image(stock, linked=linked)
+                patched.display(3840, 2160)
+                self.assertEqual(run(patched.finish(), code, ranges), [-1, 0, 0, 16] * 3)
 
     def test_change_modes(self):
         self.check_modes(True)
