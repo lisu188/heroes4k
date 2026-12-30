@@ -67,6 +67,7 @@ POPULATION = SCRIPT_RANGES + [(0x8943F0, 0x894411)]
 COMBAT = (
     SCRIPT_RANGES
     + [
+        (0x822B60, 0x822B8E),
         (0x836CF0, 0x836D34),
         (0x641C90, 0x641CBE),
         (0x651B80, 0x651E0B),
@@ -152,6 +153,9 @@ def action(kind, amount, target=1):
     """
         # Two living units in the same army. Test both their bonuses and
         # the value returned for the first one by the combat calculation.
+        # Target 2 takes its army from a different event context. Slot 10
+        # supplies it at +0x18. Slot 11 supplies the army for target 1.
+        method = 40 if target == 2 else 44
         return f"""
     mov dword ptr [0xd06410],0
     mov dword ptr [0xd06414],0
@@ -159,6 +163,7 @@ def action(kind, amount, target=1):
     mov dword ptr [0xd06508],0xd06400
     mov dword ptr [0xd06500],0xd08000
     mov dword ptr [0xd06520],0xd08000
+    mov dword ptr [0xd06518],0xd08000
     mov dword ptr [0xd08010],0xd06400
     mov dword ptr [0xd08028],0xd0a000
     mov dword ptr [0xd06454],0xd09000
@@ -173,7 +178,7 @@ def action(kind, amount, target=1):
     mov eax,[ecx]
     push 0xd06700
     push 0xd06500
-    call dword ptr [eax+44]
+    call dword ptr [eax+{method}]
     cmp dword ptr [0xd06458],0xd09014
     jne bad
     cmp dword ptr [0xd0a058],0xd0b014
@@ -236,21 +241,23 @@ TOWN = [
     (0x418A50, 0x418AAD),
     (0x418B90, 0x418BF5),
     (0x894B10, 0x894B83),
-    (0x89A8BB, 0x89A9ED),
-    (0x89A9ED, b"\xc3"),
+    # Stop once the building mask is stored, before the dwelling population
+    # loop asks the game's full creature tables for recruitment rates.
+    (0x89A8BB, 0x89A9A0),
+    (0x89A9A0, b"\xc3"),
     (0x8B304B, 0x8B3060),
     (0x8B3060, asm("mov eax,1\nret")),
     (0x8B3138, asm("xor eax,eax\nret")),
 ]
 
 
-def town(built, allowed, version=8):
+def town(built, allowed, version=8, allowed_hi=0x7FF):
     return f"""
  mov byte ptr [0xd02000],1
  mov dword ptr [0xd02001],{built}
  mov word ptr [0xd02005],0
  mov dword ptr [0xd02007],{allowed}
- mov word ptr [0xd0200b],0x7ff
+ mov word ptr [0xd0200b],{allowed_hi}
  mov dword ptr [0xd00004],0xd02000
  mov dword ptr [0xd206d0],0xd10000
  mov ecx,0xd10000

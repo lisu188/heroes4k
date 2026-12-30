@@ -135,6 +135,8 @@ def run(image, source, ranges):
                 "none",
                 "-display",
                 "none",
+                "-audiodev",
+                "none,id=silent",
                 "-debugcon",
                 "stdio",
                 "-device",
