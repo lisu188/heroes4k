@@ -28,15 +28,19 @@ def resolution(value):
     raise argparse.ArgumentTypeError("Use an even WIDTHxHEIGHT from 1280x720 to 3840x2160")
 
 
-def stem(size, linked=True):
+def stem(size, linked=True, directdraw4=False):
     name = "Heroes4K" if size == MAX_SIZE else f"Heroes4K-{size[0]}x{size[1]}"
+    if directdraw4:
+        name += "-DDraw4"
     return name if linked else name + "-Standalone"
 
 
-def build(executable, help_tables, layouts, size, *, linked=True):
+def build(executable, help_tables, layouts, size, *, linked=True, directdraw4=False):
     image = Image(executable, linked=linked)
     image.gameplay()
     image.display(*size)
+    if directdraw4:
+        image.directdraw4()
     tables = help_tables.copy()
     selected = layout_for(*size)
     for key, layout in layouts.items():
@@ -45,7 +49,7 @@ def build(executable, help_tables, layouts, size, *, linked=True):
     result = {hooks.DLL_NAME: hooks.DLL} if linked else {}
     resource = stem(size) + ".h4r"
     result[f"Data/{resource}"] = archive(tables)
-    result[stem(size, linked) + ".exe"] = image.finish(resource)
+    result[stem(size, linked, directdraw4) + ".exe"] = image.finish(resource)
     return result
 
 
@@ -119,7 +123,7 @@ def install(root, artifacts, check=False, dry_run=False, *, create_saves=True):
         raise
 
 
-def prepare(root, sizes, *, linked=True):
+def prepare(root, sizes, *, linked=True, directdraw4=False):
     exe = (root / "heroes4.exe").read_bytes()
     Image(exe)  # fail on the wrong build before accessing its archives
     data = root / "Data"
@@ -127,7 +131,9 @@ def prepare(root, sizes, *, linked=True):
     layouts = originals(data, {layout_for(*size) for size in sizes})
     result = {"Heroes4K-Readme.txt": corrected_readme(root / "Readme.txt")}
     for size in dict.fromkeys(sizes):
-        result.update(build(exe, help_tables, layouts, size, linked=linked))
+        result.update(
+            build(exe, help_tables, layouts, size, linked=linked, directdraw4=directdraw4)
+        )
     return result
 
 
@@ -156,6 +162,11 @@ def main(args=None):
         action="store_true",
         help="Build a separate -Standalone.exe with the fixes built in instead of loading Heroes4K.dll",
     )
+    parser.add_argument(
+        "--directdraw4",
+        action="store_true",
+        help="Experimental -DDraw4.exe for systems that lack DirectDrawCreateEx",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--verify", action="store_true", help="Compare installed outputs without writing"
@@ -165,7 +176,7 @@ def main(args=None):
     sizes = opt.resolution or [MAX_SIZE]
     try:
         root = opt.game.resolve(strict=True)
-        files = prepare(root, sizes, linked=not opt.standalone)
+        files = prepare(root, sizes, linked=not opt.standalone, directdraw4=opt.directdraw4)
         if opt.launcher:
             from tools.package import launcher_files
 
@@ -183,7 +194,9 @@ def main(args=None):
     else:
         print(f"Ready in {root}")
         for size in dict.fromkeys(sizes):
-            print(f"  Launch {stem(size, not opt.standalone)}.exe for {size[0]}x{size[1]}")
+            print(
+                f"  Launch {stem(size, not opt.standalone, opt.directdraw4)}.exe for {size[0]}x{size[1]}"
+            )
     return 0
 
 

@@ -123,6 +123,75 @@ def block(begin, end):
 
 
 class Display(unittest.TestCase):
+    def test_directdraw4(self):
+        # Exercise the actual four-argument caller. Stand in for the Windows
+        # factory, QueryInterface and Release. The fake query deliberately
+        # writes a non-null result on failure to check the error path.
+        ranges = [
+            *block(0x8D27E7, 0x8D27FA),
+            (0x9995F0, 0x999600),
+            (
+                0x220000,
+                asm("""
+                    mov edx, [esp+8]
+                    mov eax, [0x230000]
+                    test eax, eax
+                    js 1f
+                    mov dword ptr [edx], 0x220800
+                1:  ret 12
+                """),
+            ),
+            (
+                0x220100,
+                asm("""
+                    mov edx, [esp+8]
+                    mov edx, [edx]
+                    mov [0x230008], edx
+                    mov edx, [esp+12]
+                    mov dword ptr [edx], 0x220900
+                    mov eax, [0x230004]
+                    ret 12
+                """),
+            ),
+            (0x220200, asm("inc dword ptr [0x23000c]\nret 4")),
+        ]
+        code = """
+            mov dword ptr [0x970018], 0x220000
+            mov dword ptr [0x220800], 0x220700
+            mov dword ptr [0x220700], 0x220100
+            mov dword ptr [0x220708], 0x220200
+        """
+        for create, query in [(-2, 0), (0, -3), (0, 0)]:
+            code += f"""
+                mov dword ptr [0x230000], {create}
+                mov dword ptr [0x230004], {query}
+                mov dword ptr [0x230008], 0
+                mov dword ptr [0x23000c], 0
+                mov dword ptr [0xad2544], -1
+                mov ebx, esp
+                call 0x8d27e7
+                call put
+                sub ebx, esp
+                mov eax, ebx
+                call put
+                {words(0x230008,2)}
+                {words(0xad2544,1)}
+            """
+        iid = 0x9C59509A - (1 << 32)
+        stock = (GAME / "heroes4.exe").read_bytes()
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                patched = Image(stock, linked=linked)
+                patched.display(3840, 2160)
+                patched.directdraw4()
+                image = patched.finish()
+                self.assertIn(b"DirectDrawCreate\0", image)
+                self.assertNotIn(b"DirectDrawCreateEx\0", image)
+                self.assertEqual(
+                    run(image, code, ranges),
+                    [-2, 0, 0, 0, 0, -3, 0, iid, 1, 0, 0, 0, iid, 1, 0x220900],
+                )
+
     def test_startup_failures(self):
         # Record entry to primary surface creation and the next rendering
         # stage. Both stages need a valid object in the original game.

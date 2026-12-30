@@ -78,7 +78,7 @@ def game_sections(image):
     data = bytearray(image[0x691000:])
     directory, size = struct.unpack_from("<II", image, IMPORTS)
     if directory == 0x6442F8:
-        assert data[: len(hooks.CODE) - 12] == hooks.CODE[:-12]
+        assert data[: len(hooks.CODE)] == hooks.CODE
         return [(hooks.BASE, data)]  # standalone
     assert size == 280 and image[directory : directory + 240] == image[0x6442F8:0x6443E8]
     lookup, stamp, chain, name, iat = struct.unpack_from("<5I", image, directory + 240)
