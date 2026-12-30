@@ -4,7 +4,19 @@ Heroes4K builds separate Windows copies of **Heroes of Might and Magic IV Comple
 
 ## Play
 
-Use Python 3.9 or later. Installation needs only the standard library. Run these commands in the directory containing `heroes4k.py`. Close the game before installing.
+Close the game before installing. Use Python 3.9 or later with the standard library.
+
+### Windows launcher
+
+Double-click **`Heroes4K.cmd`** in the checkout. Select the directory containing `heroes4.exe`, then choose a size or type one such as `2560x1440`. **Best fit** selects your desktop resolution when supported. **Build and play** checks the original files, creates or verifies the selected copy and launches it. **Build without launching** just prepares the files. **Verify** checks the installed copy without writing anything.
+
+The graphical launcher requires Tk, included in a standard Windows Python installation. You can also run `python launcher.py`. On other platforms it offers **Build copy** and **Verify**.
+
+To carry the launcher without a checkout, run `python tools/package.py build` with a fresh output directory. Put the resulting `Heroes4K.cmd` and `Heroes4K.pyzw` together in the game folder. The package contains only Python source and still needs Python installed. Once built, each game copy runs independently of the launcher.
+
+### Command line
+
+Run these commands in the directory containing `heroes4k.py`.
 
 ```powershell
 $game = 'C:\Program Files (x86)\GOG Galaxy\Games\HoMM 4 Complete'
