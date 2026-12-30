@@ -10,11 +10,17 @@ python3 -B -m tests.display "$game"
 python3 -B -m tests.engine "$game"
 ```
 
-The first command includes 25 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s`. This step requires GNU binutils for ELF i386. The assembly test skips if those tools are unavailable.
+The first command includes 27 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s`. This step requires GNU binutils with ELF i386 and i386pe support. The committed payload was built with version 2.42. The assembly test skips if those tools are unavailable.
 
-The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1366×768, 1600×900, 1280×1024, 1920×1080, 2560×1440, 3440×1440 and 3840×2160. It reopens every generated archive and checks screen bounds, control images, position changes, resolution captions, section permissions, checksums and the original executable hash. On extended backgrounds and the sidebar, it compares every original image span after conversion to RGB565, including alpha where present. The frame uses spare palette slots or duplicates of existing 16-bit colors. Index zero remains reserved.
+The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1366×768, 1600×900, 1280×1024, 1920×1080, 2560×1440, 3440×1440 and 3840×2160. It also compares the standalone builds at 720p and 4K with their DLL counterparts. It reopens every generated archive and checks screen bounds, control images, position changes, resolution captions, section permissions, checksums and the original executable hash. On extended backgrounds and the sidebar, it compares every original image span after conversion to RGB565, including alpha where present. The frame uses spare palette slots or duplicates of existing 16-bit colors. Index zero remains reserved.
 
-The last two commands require Linux, GNU binutils and `qemu-system-i386`. A 32 MiB diskless guest executes selected x86 code from the local game and the generated copy at their original virtual addresses. Tests supply minimal objects, stream operations and window callbacks. The display checks cover startup, missing color masks, selection in Game Settings and both mode-change paths, including the dimensions passed to DirectDraw and to the game windows. They also check offsets and town scaling in the original modes that remain available. No game assets go into the repository.
+The last two commands require Linux, GNU binutils and `qemu-system-i386`. A headless, silent 32 MiB diskless guest executes the original game routines, the DLL-linked copy and the standalone build at their game addresses. The display checks also run the archive loader and verify the overlay comes before the original optional archive. Tests supply minimal objects, stream operations and window callbacks. The display checks cover startup, missing color masks, selection in Game Settings and both mode-change paths, including the dimensions passed to DirectDraw and to the game windows. They also check offsets and town scaling in the original modes that remain available. No game assets go into the repository.
+
+## DLL and executable layout
+
+The same assembly builds the standalone routines and a PE32 DLL with 15 exports. The new executable preserves the original 12 import descriptors, adds the mod’s named imports and uses small jumps in the aligned end of the code section. The DLL’s address table is in writable, non-executable data. The original executable’s load configuration sits at the start of the next section header, so the builder moves its 64 bytes intact before using that header. See the [Microsoft PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
+
+The test reads the exported names, import thunks and relocation records from the generated files. It exercises the DLL at `0x01500000` in the diskless test VM, away from its preferred base of `0x01200000`. The real Windows loader and DirectDraw are separate play checks. No system DLL is replaced.
 
 ## Paired gameplay checks
 
@@ -46,7 +52,7 @@ These checks replay the selected records through the game routines with small in
 
 ### Windows
 
-On Windows 11 with Python 3.13, the builder created and read back 1280×720, 1366×768, 1920×1080 and 3840×2160 copies in a separate directory. With the bundled GOG DirectDraw wrapper, the 4K game created a 3840×2160 client area on a private Windows desktop. That checks the size reported by Windows. The capture selected a helper window, so this run provides no visual or performance evidence.
+Before the DLL change, on Windows 11 with Python 3.13, the builder created and read back 1280×720, 1366×768, 1920×1080 and 3840×2160 copies in a separate directory. With the bundled GOG DirectDraw wrapper, the 4K game created a 3840×2160 client area on a private Windows desktop. That checks the size reported by Windows. The capture selected a helper window, so this run provides no visual or performance evidence.
 
 ### Earlier compatibility tests
 

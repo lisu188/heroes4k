@@ -10,7 +10,7 @@ import os
 import struct
 import subprocess
 
-from h4k import hooks
+from .linkage import game_sections
 
 
 @contextlib.contextmanager
@@ -81,8 +81,7 @@ def elf(image, source, ranges):
         else:
             chunk = end
         parts.append((start, chunk))
-    if len(image) > 0x691000:
-        parts.append((hooks.BASE, image[0x691000:]))
+    parts.extend(game_sections(image))
     header = struct.pack(
         "<16sHHIIIIIHHHHHH",
         b"\x7fELF\x01\x01\x01" + bytes(9),

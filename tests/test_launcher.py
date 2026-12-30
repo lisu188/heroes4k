@@ -61,6 +61,19 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(run.call_count, 1)
                 self.assertEqual(exe.read_bytes(), b"changed")
 
+    def test_standalone_launch_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp).resolve()
+            (game / "heroes4.exe").write_bytes(b"fixture")
+            exe = game / "Heroes4K-Standalone.exe"
+            size = (3840, 2160)
+            with patch.object(
+                launcher, "prepare", return_value={exe.name: b"test"}
+            ) as build, patch.object(launcher.subprocess, "Popen") as run:
+                self.assertEqual(launcher.process(game, size, "play", linked=False), exe.name)
+                build.assert_called_once_with(game, [size], linked=False)
+                run.assert_called_once_with([str(exe)], cwd=game)
+
     def test_standalone_package_is_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "portable launcher"

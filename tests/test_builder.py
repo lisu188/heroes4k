@@ -13,6 +13,7 @@ from unittest.mock import patch
 from h4k import hooks, resources
 from h4k.patch import Image, checksum
 from heroes4k import install, main, resolution, stem
+from .linkage import dll_sections
 
 
 class Builder(unittest.TestCase):
@@ -40,6 +41,17 @@ class Builder(unittest.TestCase):
         ):
             with self.assertRaises(argparse.ArgumentTypeError):
                 resolution(value)
+
+    def test_dll_exports_and_relocation(self):
+        normal, (_, at_link) = dll_sections(0x1200000)
+        shifted, (_, at_load) = dll_sections()
+        self.assertEqual(len(normal), 15)
+        self.assertIn("load_stat", normal)
+        self.assertIn("overlay", normal)
+        self.assertEqual({name: addr + 0x300000 for name, addr in normal.items()}, shifted)
+        self.assertNotEqual(at_link, at_load)
+        self.assertEqual(stem((3840, 2160), False), "Heroes4K-Standalone")
+        self.assertEqual(stem((1920, 1080), False), "Heroes4K-1920x1080-Standalone")
 
     def test_wrong_game(self):
         with self.assertRaisesRegex(ValueError, "SHA-256"):
@@ -105,7 +117,7 @@ class Builder(unittest.TestCase):
 
     def test_launcher_preflight_and_verification(self):
         args = ["--game", str(self.root), "--launcher"]
-        with patch("heroes4k.prepare", side_effect=lambda *a: self.files.copy()), patch(
+        with patch("heroes4k.prepare", side_effect=lambda *a, **kw: self.files.copy()), patch(
             "sys.stdout", new_callable=io.StringIO
         ), patch("sys.stderr", new_callable=io.StringIO):
             script = self.root / "Heroes4K.cmd"

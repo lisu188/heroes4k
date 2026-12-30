@@ -10,10 +10,20 @@ from pathlib import Path
 from h4k import hooks
 from h4k.layers import decode_layout
 from h4k.modes import LAYOUTS, layout_for
-from h4k.patch import CAPTIONS, EXE_SHA256, IMAGE_BASE, OPTIONAL, PE, checksum
+from h4k.patch import (
+    CAPTIONS,
+    CONFIG_OFFSET,
+    EXE_SHA256,
+    IMAGE_BASE,
+    LOAD_CONFIG,
+    OPTIONAL,
+    PE,
+    checksum,
+)
 from h4k.resources import HELP, corrected_readme, decode_table, directory, help_resources, member
 from h4k.screens import originals
 from heroes4k import build, stem
+from .linkage import game_sections
 
 
 class GameFiles(unittest.TestCase):
@@ -44,18 +54,29 @@ class GameFiles(unittest.TestCase):
         self.assertIn(b"Hundreds  250-499", readme)
         self.assertIn(b"entire side", readme)
 
-    def verify_image(self, image, layout, w, h):
+    def verify_image(self, image, layout, w, h, linked=True):
         self.assertEqual(len(image), len(self.exe) + 4096)
         self.assertEqual(struct.unpack_from("<H", image, PE + 6)[0], 5)
         entry = OPTIONAL + 224 + 160
         name, size, rva, disk, pos = struct.unpack_from("<8sIIII", image, entry)
         self.assertEqual(name.rstrip(b"\0"), b".h4k")
-        self.assertEqual(struct.unpack_from("<I", image, entry + 36)[0], 0x60000020)
+        self.assertEqual(
+            struct.unpack_from("<I", image, entry + 36)[0], 0xC0000040 if linked else 0x60000020
+        )
+        self.assertEqual(len(game_sections(image)), 3 if linked else 1)
+        self.assertEqual(struct.unpack_from("<II", image, LOAD_CONFIG), (rva + CONFIG_OFFSET, 64))
+        self.assertEqual(
+            image[pos + CONFIG_OFFSET : pos + CONFIG_OFFSET + 64], self.exe[entry : entry + 64]
+        )
+        self.assertEqual(
+            image[OPTIONAL + 16 : OPTIONAL + 20], self.exe[OPTIONAL + 16 : OPTIONAL + 20]
+        )
         self.assertEqual((rva + IMAGE_BASE, disk, pos), (hooks.BASE, 4096, len(self.exe)))
         self.assertLessEqual(size, disk)
         self.assertEqual(struct.unpack_from("<I", image, OPTIONAL + 56)[0], rva + disk)
         self.assertEqual(
-            image[pos + len(hooks.CODE) : pos + size], f"data/{stem((w,h))}.h4r\0".encode("ascii")
+            image[pos + len(hooks.CODE) : pos + CONFIG_OFFSET].rstrip(b"\0"),
+            f"data/{stem((w,h))}.h4r".encode("ascii"),
         )
         self.assertEqual(
             struct.unpack_from("<HHB", image, 0xA87760 + 6 * layout.slot - IMAGE_BASE), (w, h, 1)
@@ -139,7 +160,14 @@ class GameFiles(unittest.TestCase):
             with self.subTest(resolution=size):
                 base = layout_for(*size)
                 result = build(self.exe, self.help, self.source, size)
+                self.assertEqual(result[hooks.DLL_NAME], hooks.DLL)
                 self.verify_image(result[stem(size) + ".exe"], base, *size)
+                if size in ((1280, 720), (3840, 2160)):
+                    single = build(self.exe, self.help, self.source, size, linked=False)
+                    self.assertNotIn(hooks.DLL_NAME, single)
+                    self.verify_image(single[stem(size, False) + ".exe"], base, *size, linked=False)
+                    key = "Data/" + stem(size) + ".h4r"
+                    self.assertEqual(single[key], result[key])
                 src = io.BytesIO(result["Data/" + stem(size) + ".h4r"])
                 index = directory(src)
                 layouts = {k for k in self.source if base.matches(k)}
