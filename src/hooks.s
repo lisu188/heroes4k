@@ -4,6 +4,20 @@
 .code32
 .text
 
+# In the linked build the game stays at its fixed image base and Windows
+# can relocate the DLL. Route calls to the game through DLL-local constants.
+.macro game op, destination
+.ifdef LINKED
+    \op dword ptr [.Ltarget\@]
+    .pushsection .rdata,"a"
+    .balign 4
+.Ltarget\@: .long \destination
+    .popsection
+.else
+    \op \destination
+.endif
+.endm
+
 # The editor stores an unsigned magnitude and a separate action direction.
 # A save stores the low byte/word of the *product*. Only a non-zero
 # decrease needs its high bits restored. Signed extension alone would
@@ -100,7 +114,7 @@ occupants:
     pop edi
     pop esi
     pop ebx
-    jmp 0x89a2b0              # original building yield, exactly once
+    game jmp, 0x89a2b0              # original building yield, exactly once
 
 # Fixed screens have the original class's size. Only center the selected
 # mode, since the player can still switch to an unmodified resolution.
@@ -123,23 +137,23 @@ menu_picture:
     call center
     add [esp+8], eax
     add [esp+12], edx
-    jmp 0x599ea0
+    game jmp, 0x599ea0
 
 town_picture:
     call center
     add [esp+8], eax           # y already comes from Town_Image
-    jmp 0x597e50
+    game jmp, 0x597e50
 
 battlefield:
     call center
     add [esp+4], eax
     add [esp+8], edx
-    jmp 0x5a6500
+    game jmp, 0x5a6500
 
 # Only town picture scale calculations should see the original width.
 town_size:
     push dword ptr [esp+4]
-    call 0x8d2e20
+    game call, 0x8d2e20
     add esp, 4
     mov edx, [0xad2508]
     cmp edx, [active_width]
@@ -180,21 +194,23 @@ initial_surface:
     push 0x001f
     push 0x07e0
     push 0xf800
-    call 0x63be00
+    game call, 0x63be00
     add esp, 12
-1:  jmp 0x8d98a0
+1:  game jmp, 0x8d98a0
 
 # Load the local data pack first, then process the game's optional new.h4r
 # and all expansion archives in their original order.
-.global overlay, resource_name
+.global overlay
 overlay:
     push offset resource_name
-    call 0x7ff910
+    game call, 0x7ff910
     add esp, 4
-    jmp 0x7ff910
+    game jmp, 0x7ff910
+.ifndef LINKED
 .balign 4
-.global active_width, skin_width, skin_height
+.global active_width, skin_width, skin_height, resource_name
 active_width: .long 0
 skin_width:   .long 0
 skin_height:  .long 0
 resource_name:                    # builder appends a terminated ASCII path
+.endif

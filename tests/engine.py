@@ -20,10 +20,12 @@ class Engine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         stock = (GAME / "heroes4.exe").read_bytes()
-        patched = Image(stock)
-        patched.gameplay()
-        patched.display(3840, 2160)
-        cls.images = [stock, patched.finish()]
+        cls.images = [stock]
+        for linked in (True, False):
+            patched = Image(stock, linked=linked)
+            patched.gameplay()
+            patched.display(3840, 2160)
+            cls.images.append(patched.finish())
 
     def pairs(self, before, cases, make, ranges, n):
         program = before + "".join(make(*args) for args in cases)

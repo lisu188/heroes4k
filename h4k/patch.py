@@ -12,6 +12,14 @@ IMAGE_BASE = 0x400000
 PE = 0x118
 OPTIONAL = PE + 24
 ALIGNMENT = 4096
+SECTION_TABLE = OPTIONAL + 0xE0
+DIRECTORIES = OPTIONAL + 96
+IMPORTS = DIRECTORIES + 8
+LOAD_CONFIG = DIRECTORIES + 10 * 8
+# The final aligned bytes of the original .text section hold the short
+# import thunks needed by the game's five-byte calls.
+THUNKS = 0x96F310
+CONFIG_OFFSET = 0x200
 # Immediate operands used for dispatch, mode changes, and DirectDraw
 # enumeration in each of the three classes. Identical numbers elsewhere
 # have unrelated uses. Image.constant checks every operand before writing.
@@ -102,12 +110,67 @@ def checksum(image):
     return total + len(image)
 
 
+def link_imports(image, section):
+    """Add the game's one new DLL to its existing load-time dependencies."""
+    base = hooks.BASE - IMAGE_BASE
+    original, length = struct.unpack_from("<II", image, IMPORTS)
+    if (original, length) != (0x6442F8, 260) or any(
+        image[original + length - 20 : original + length]
+    ):
+        raise ValueError("Unexpected Heroes IV import directory")
+    # Keep the new directory, hints and lookup table together with the
+    # original import names in .rdata. Only the new IAT goes into .h4k.
+    rdata = SECTION_TABLE + 40
+    used, rva, capacity, pos = struct.unpack_from("<4I", image, rdata + 8)
+    directory = (rva + used + 15) & ~15
+    imports = image[original : original + length - 20]
+    descriptor = len(imports)
+    imports.extend(bytes(40))
+    library = directory + len(imports)
+    imports.extend(hooks.DLL_NAME.encode("ascii") + b"\0")
+    imports.extend(bytes(-len(imports) % 4))
+    names = bytearray()
+    for hint, name in enumerate(hooks.EXPORTS):
+        names.extend(struct.pack("<I", directory + len(imports)))
+        imports.extend(struct.pack("<H", hint) + name.encode("ascii") + b"\0")
+        imports.extend(bytes(len(imports) % 2))
+    names.extend(bytes(4))
+    imports.extend(bytes(-len(imports) % 4))
+    lookup = directory + len(imports)
+    imports.extend(names)
+    addresses = base + len(section)
+    section.extend(names)
+    struct.pack_into("<5I", imports, descriptor, lookup, 0, 0, library, addresses)
+    end = directory + len(imports)
+    if pos != rva or end > rva + capacity or any(image[directory:end]):
+        raise ValueError("Unexpected Heroes IV read-only data alignment")
+    image[directory:end] = imports
+    struct.pack_into("<I", image, rdata + 8, end - rva)
+    struct.pack_into("<II", image, IMPORTS, directory, length + 20)
+
+    # The additional import address table is in writable, non-executable
+    # data. Leave the game's original IAT and section permissions unchanged.
+    start = THUNKS - IMAGE_BASE
+    size, rva, raw_size, file_pos = struct.unpack_from("<4I", image, SECTION_TABLE + 8)
+    end = start + 6 * len(hooks.EXPORTS)
+    if not (rva == file_pos and rva + size <= start < end <= rva + raw_size):
+        raise ValueError("Unexpected Heroes IV text section")
+    if any(image[start:end]):
+        raise ValueError("Expected unused file alignment bytes after the game code")
+    for slot in range(len(hooks.EXPORTS)):
+        struct.pack_into(
+            "<2sI", image, start + 6 * slot, b"\xff\x25", IMAGE_BASE + addresses + 4 * slot
+        )
+    struct.pack_into("<I", image, SECTION_TABLE + 8, end - rva)
+
+
 class Image:
-    def __init__(self, original):
+    def __init__(self, original, *, linked=True):
         verify(original, EXE_SHA256, "heroes4.exe")
         self.data = bytearray(original)
         self.edits = []
-        self.code = bytearray(hooks.CODE)
+        self.linked = linked
+        self.code = bytearray(len(hooks.CODE) if linked else hooks.CODE)
 
     def edit(self, va, replacement, expected=None):
         # .text, .rdata and the initialized part of .data are file aligned.
@@ -125,9 +188,14 @@ class Image:
     def constant(self, va, before, after):
         self.edit(va, struct.pack("<I", after), struct.pack("<I", before))
 
+    def entry(self, name):
+        if self.linked:
+            return THUNKS + 6 * hooks.EXPORTS.index(name)
+        return hooks.ENTRY[name]
+
     def hook(self, va, target, span=5, jump=False):
         opcode = b"\xe9" if jump else b"\xe8"
-        disp = hooks.ENTRY[target] - va - 5
+        disp = self.entry(target) - va - 5
         self.edit(va, opcode + struct.pack("<i", disp) + b"\x90" * (span - 5))
 
     def gameplay(self):
@@ -206,38 +274,49 @@ class Image:
             self.hook(va, "town_size")
 
     def finish(self, archive_name="Heroes4K.h4r"):
-        """Add one read/execute section after .rsrc, outside the game's BSS."""
+        """Append one section after .rsrc, outside the game's BSS."""
         image = self.data
         rva = hooks.BASE - IMAGE_BASE
         self.hook(0x73CFED, "overlay")
-        code = self.code + b"data/" + archive_name.encode("ascii") + b"\0"
-        size = (len(code) + ALIGNMENT - 1) & -ALIGNMENT
-        header = OPTIONAL + 0xE0 + 4 * 40
+        section = self.code + b"data/" + archive_name.encode("ascii") + b"\0"
+        header = SECTION_TABLE + 4 * 40
+        # The linker stored the game's load configuration immediately after
+        # the last section header. Preserve all 64 bytes, including affinity.
+        config, length = struct.unpack_from("<II", image, LOAD_CONFIG)
         if (
             struct.unpack_from("<I", image, OPTIONAL + 56)[0] != rva
-            or any(image[header : header + 40])
+            or (config, length) != (header, 64)
             or len(image) % ALIGNMENT
+            or len(section) > CONFIG_OFFSET
         ):
             raise ValueError("Unexpected PE section layout")
+        section.extend(bytes(CONFIG_OFFSET - len(section)))
+        section.extend(image[config : config + length])
+        struct.pack_into("<II", image, LOAD_CONFIG, rva + CONFIG_OFFSET, length)
+        if self.linked:
+            link_imports(image, section)
+        if len(section) > ALIGNMENT:
+            raise ValueError("Heroes4K section exceeds one page")
         struct.pack_into(
             "<8s6I2HI",
             image,
             header,
             b".h4k",
-            len(code),
+            len(section),
             rva,
-            size,
+            ALIGNMENT,
             len(image),
             0,
             0,
             0,
             0,
-            0x60000020,
+            0xC0000040 if self.linked else 0x60000020,
         )
         struct.pack_into("<H", image, PE + 6, 5)
-        struct.pack_into("<I", image, OPTIONAL + 4, 0x56F000 + size)
-        struct.pack_into("<I", image, OPTIONAL + 56, rva + size)
-        image.extend(code.ljust(size, b"\0"))
+        field = OPTIONAL + (8 if self.linked else 4)
+        struct.pack_into("<I", image, field, struct.unpack_from("<I", image, field)[0] + ALIGNMENT)
+        struct.pack_into("<I", image, OPTIONAL + 56, rva + ALIGNMENT)
+        image.extend(section.ljust(ALIGNMENT, b"\0"))
         struct.pack_into("<I", image, OPTIONAL + 64, 0)
         struct.pack_into("<I", image, OPTIONAL + 64, checksum(image))
         return bytes(image)

@@ -12,7 +12,7 @@ Double-click **`Heroes4K.cmd`** in the checkout. Select the directory containing
 
 The graphical launcher requires Tk, included in a standard Windows Python installation. You can also run `python launcher.py`. On other platforms it offers **Build copy** and **Verify**.
 
-Use `--launcher` in the command below to install the launcher alongside the game copies. To package just the launcher, run `python tools/package.py build` with a fresh output directory. Put the resulting `Heroes4K.cmd` and `Heroes4K.pyzw` together in the game folder. The package contains only Python source and still needs Python installed. Once built, each game copy runs independently of the launcher.
+Use `--launcher` in the command below to install the launcher alongside the game copies. To package just the launcher, run `python tools/package.py build` with a fresh output directory. Put the resulting `Heroes4K.cmd` and `Heroes4K.pyzw` together in the game folder. The package contains only Python source and still needs Python installed. Once built, each game copy runs independently of Python and the launcher.
 
 ### Command line
 
@@ -30,7 +30,7 @@ game='/mnt/c/Program Files (x86)/GOG Galaxy/Games/HoMM 4 Complete'
 python3 heroes4k.py --game "$game"
 ```
 
-Launch a copy directly from the game folder. The copies can coexist. Each launches at its own size. The game keeps its three resolution slots and replaces one with the new size.
+Launch a copy directly from the game folder. The copies can coexist. Each launches at its own size and loads `Heroes4K.dll` from the game folder. The game keeps its three resolution slots and replaces one with the new size.
 
 | Example | Launch | Original slot used |
 |---|---|---|
@@ -46,12 +46,18 @@ The adventure map expands at the original pixel scale. The right-hand controls a
 
 Pick a size that your desktop and DirectDraw driver support. The game can force fullscreen when a window would not fit. The campaign editor is unchanged.
 
+## DLL and standalone builds
+
+The default game copies use [Windows load-time linking](https://learn.microsoft.com/en-us/windows/win32/dlls/using-load-time-dynamic-linking). The builder creates one shared, 32-bit **`Heroes4K.dll`** with the gameplay and display routines. Only the new game copies import it. Keep the DLL beside those executables. The original `heroes4.exe` stays unchanged, and the mod uses the existing DirectDraw driver. There is no separate injector or launcher process required during play.
+
+For a copy with the same code built in, clear **Load Heroes4K.dll at startup** in the launcher or add `--standalone` on the command line. This produces `Heroes4K-Standalone.exe` at 4K or, for example, `Heroes4K-1920x1080-Standalone.exe` at 1080p. Both variants of a size use the same local resource archive and save folder. Add `--standalone` to `--verify` to check that variant.
+
 ## Keep your original game
 
 * `--dry-run` builds in memory and checks for conflicts. `--verify` reads back all requested files and compares them with a fresh build. Repeat the same `-r` flags and include `--launcher` to verify the two launcher files too.
 * Each executable needs its matching file in `Data`, for example `Data/Heroes4K.h4r`. The builder verifies the local assets and will not replace a different file. Move older mod files aside before rebuilding. Keep generated files private.
 * Start `heroes4.exe` to play the original. The mod uses `h4ksv` for saves and `Data/h4k_scores.dat` for scores. Other preferences, including fullscreen, are shared. Back up saves before experimenting. Already-applied map actions and previously credited income cannot be reconstructed.
-* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files and `Heroes4K-Readme.txt`. If installed, the `Heroes4K.cmd` and `Heroes4K.pyzw` pair can also be removed. Preserve the save folder and scores.
+* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files and `Heroes4K-Readme.txt`. Remove `Heroes4K.dll` when no linked copies remain. If installed, the `Heroes4K.cmd` and `Heroes4K.pyzw` pair can also be removed. Preserve the save folder and scores.
 
 The supported build is English GOG Complete, Winds of War 3.0WoW, GOG build `57915408093044786`. Its `heroes4.exe` SHA-256 is `b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87`. The builder also checks `Readme.txt`, `Data/text.h4r` and the specific screen resources it reads from `heroes4.h4r` and `updates.h4r`. Other languages, combined mods and mixed-version multiplayer are untested.
 
@@ -69,6 +75,6 @@ The local overlay also corrects the Ankh of Life bonus, Grandmaster Melee defens
 
 ## Validation and references
 
-See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. This is an experimental mod. The 4K build created a 3840×2160 window on Windows 11. Gameplay with the GOG display wrapper still needs verification.
+See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. This is an experimental mod. An earlier standalone build created a 3840×2160 window on Windows 11. Gameplay with the GOG display wrapper still needs verification.
 
 The separate-copy approach follows [Pharaoh HD](https://github.com/lisu188/pharaoh-hd). [Verok's HD mod](https://heroes3wog.net/heroes-of-might-and-magic-iv-hd-resolution-mod-by-verok/) and [HoMM4Recomp's research](https://github.com/GameRecomp/HoMM4Recomp/blob/main/docs/RESEARCH.md) informed the screen classes, layer formats and centering. The [Equilibris change log](https://heroes3wog.net/heroes-4-equilibris-mod-hd-beta-release/) provided leads for the gameplay investigation. Heroes4K needs none of those projects at runtime.

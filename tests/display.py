@@ -62,7 +62,7 @@ def words(base, count):
     return "".join(f"mov eax, [{base+4*i}]\ncall put\n" for i in range(count))
 
 
-def mode_case(w, h, fullscreen):
+def mode_case(w, h, fullscreen, entry):
     return f"""
     mov dword ptr [0x210100], {w}
     mov dword ptr [0x2100fc], {fullscreen}
@@ -88,7 +88,7 @@ def mode_case(w, h, fullscreen):
     call 0x4a359b
     {words(0x2100cc, 2)}
     mov esi, {w}
-    call {hooks.ENTRY['guild_class']}
+    call {entry('guild_class')}
     setl bl
     setg bh
     movzx eax, bx
@@ -96,22 +96,22 @@ def mode_case(w, h, fullscreen):
     push 20
     push 10
     push 0
-    call {hooks.ENTRY['menu_picture']}
+    call {entry('menu_picture')}
     {words(0x200000, 2)}
     add esp, 12
     push 20
     push 10
     push 0
-    call {hooks.ENTRY['town_picture']}
+    call {entry('town_picture')}
     {words(0x200000, 2)}
     add esp, 12
     push 20
     push 10
-    call {hooks.ENTRY['battlefield']}
+    call {entry('battlefield')}
     {words(0x200000, 2)}
     add esp, 8
     push 0x200000
-    call {hooks.ENTRY['town_size']}
+    call {entry('town_size')}
     add esp, 4
     {words(0x200000, 4)}
     """
@@ -124,9 +124,24 @@ def block(begin, end):
 
 class Display(unittest.TestCase):
     def test_change_modes(self):
+        self.check_modes(True)
+        self.check_modes(False)
+
+    def check_modes(self, linked):
         stock = (GAME / "heroes4.exe").read_bytes()
         ranges = [
             *block(0x73D922, 0x73D986),
+            *block(0x73CFE5, 0x73CFF5),
+            (
+                0x7FF910,
+                asm("""
+                    mov eax, [esp+4]
+                    mov edx, [0x200080]
+                    mov [0x200084+edx*4], eax
+                    inc dword ptr [0x200080]
+                    ret
+                """),
+            ),
             *block(0x773E7A, 0x773F5E),
             *block(0x4B56EB, 0x4B57CB),
             *block(0x4A359B, 0x4A35ED),
@@ -151,12 +166,16 @@ class Display(unittest.TestCase):
             (3840, 2160),
         ]:
             selected = layout_for(*size)
-            patched = Image(stock)
+            patched = Image(stock, linked=linked)
+            entry = patched.entry
             patched.gameplay()
             patched.display(*size)
             image = patched.finish()
             code = f"""
                 sub esp, 0x100
+                mov dword ptr [0x200080], 0
+                call 0x73cfe5
+                {words(0x200080,3)}
                 call 0x73d922
                 mov eax, [esp+0x4c-4]
                 call put
@@ -165,29 +184,31 @@ class Display(unittest.TestCase):
                 mov byte ptr [0xaaf0bc], 1
                 mov dword ptr [0xaaf0b8], 0x210000
                 push 16
-                call {hooks.ENTRY['initial_surface']}
+                call {entry('initial_surface')}
                 call put
                 {words(0xaaf10c,1)}
                 {words(0xaaf104,1)}
                 {words(0xaaf0fc,1)}
                 mov dword ptr [0xaaf10c], 0x7c00
-                call {hooks.ENTRY['initial_surface']}
+                call {entry('initial_surface')}
                 add esp, 4
                 {words(0xaaf10c,1)}
             """
-            expected = [*size, 16, 0xF800, 0x07E0, 0x001F, 0x7C00]
+            # The first archive is the mod's private overlay, followed by new.h4r.
+            expected = [2, hooks.ENTRY["resource_name"], 0xA6F774]
+            expected += [*size, 16, 0xF800, 0x07E0, 0x001F, 0x7C00]
             for slot, x, y in LAYOUTS:
                 if slot != selected.slot and size[0] == x:
                     continue
                 w, h = size if slot == selected.slot else (x, y)
                 dx, dy = (w - x) // 2, (h - y) // 2
                 for fullscreen in (0, 1):
-                    code += mode_case(w, h, fullscreen)
+                    code += mode_case(w, h, fullscreen, entry)
                     expected += [w, h, fullscreen, w, h] * 2
                     expected += [slot, (w - 800) // 2, (h - 600) // 2, (1, 0, 256)[slot]]
                     expected += [10 + dx, 20 + dy, 10 + dx, 20, 10 + dx, 20 + dy]
                     expected += [19, 23, 19 + x, 23 + y]
-            with self.subTest(resolution=size):
+            with self.subTest(resolution=size, linked=linked):
                 self.assertEqual(run(image, code, ranges), expected)
 
 

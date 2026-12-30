@@ -56,15 +56,15 @@ def find_game():
     return next((p for p in places if (p / "heroes4.exe").is_file()), base)
 
 
-def process(folder, size, action):
+def process(folder, size, action, *, linked=True):
     if not folder:
         raise ValueError("Choose the game folder containing heroes4.exe.")
     root = Path(folder).resolve(strict=True)
     if not (root / "heroes4.exe").is_file():
         raise ValueError("Choose the game folder containing heroes4.exe.")
-    files = prepare(root, [size])
+    files = prepare(root, [size], linked=linked)
     install(root, files, check=(action == "verify"))
-    name = stem(size) + ".exe"
+    name = stem(size, linked) + ".exe"
     if action == "play":
         subprocess.Popen([str(root / name)], cwd=root)
     return name
@@ -191,6 +191,21 @@ class Launcher:
             bg=INK,
             fg=MUTED,
         ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(7, 0))
+        self.linked = tk.BooleanVar(window, value=True)
+        use_dll = tk.Checkbutton(
+            area,
+            variable=self.linked,
+            text="Load Heroes4K.dll at startup",
+            font=(family, 10),
+            bg=INK,
+            fg=PALE,
+            activebackground=INK,
+            activeforeground=GOLD,
+            selectcolor=PANEL,
+            disabledforeground=MUTED,
+            highlightthickness=0,
+        )
+        use_dll.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
         self.status = tk.Label(
             area,
             bg=INK,
@@ -200,20 +215,20 @@ class Launcher:
             wraplength=460,
             text="A separate game copy will use the h4ksv save folder.",
         )
-        self.status.grid(row=7, column=0, columnspan=2, sticky="ew", pady=16)
+        self.status.grid(row=8, column=0, columnspan=2, sticky="ew", pady=16)
         self.default = "play" if os.name == "nt" else "build"
         primary = button(
             "Build and play" if self.default == "play" else "Build copy",
             lambda: self.start(self.default),
             True,
         )
-        primary.grid(row=8, column=0, sticky="ew", padx=(0, 8))
+        primary.grid(row=9, column=0, sticky="ew", padx=(0, 8))
         verify = button("Verify", lambda: self.start("verify"))
-        verify.grid(row=8, column=1, sticky="ew")
-        self.controls = (self.path, browse, self.mode, native, primary, verify)
+        verify.grid(row=9, column=1, sticky="ew")
+        self.controls = (self.path, browse, self.mode, native, use_dll, primary, verify)
         if self.default == "play":
             build = button("Build without launching", lambda: self.start("build"))
-            build.grid(row=9, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+            build.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(8, 0))
             self.controls += (build,)
         window.update_idletasks()
         x, y = [
@@ -263,9 +278,11 @@ class Launcher:
         for control in self.controls:
             control.configure(state="disabled")
 
+        linked = self.linked.get()
+
         def worker():
             try:
-                name = process(folder, size, action)
+                name = process(folder, size, action, linked=linked)
                 message = {"play": "Started", "verify": "Verified", "build": "Ready"}[action]
                 self.result.put((True, f"{message} {name}"))
             except Exception as error:

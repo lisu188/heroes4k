@@ -9,6 +9,7 @@ import zlib
 from contextlib import suppress
 from pathlib import Path
 
+from h4k import hooks
 from h4k.modes import MAX_SIZE, layout_for
 from h4k.patch import Image
 from h4k.resources import archive, corrected_readme, help_resources
@@ -27,12 +28,13 @@ def resolution(value):
     raise argparse.ArgumentTypeError("Use an even WIDTHxHEIGHT from 1280x720 to 3840x2160")
 
 
-def stem(size):
-    return "Heroes4K" if size == MAX_SIZE else f"Heroes4K-{size[0]}x{size[1]}"
+def stem(size, linked=True):
+    name = "Heroes4K" if size == MAX_SIZE else f"Heroes4K-{size[0]}x{size[1]}"
+    return name if linked else name + "-Standalone"
 
 
-def build(executable, help_tables, layouts, size):
-    image = Image(executable)
+def build(executable, help_tables, layouts, size, *, linked=True):
+    image = Image(executable, linked=linked)
     image.gameplay()
     image.display(*size)
     tables = help_tables.copy()
@@ -40,9 +42,11 @@ def build(executable, help_tables, layouts, size):
     for key, layout in layouts.items():
         if selected.matches(key):
             tables[key] = reshape(key, layout, *size)
-    name = stem(size)
-    pack = archive(tables)
-    return {f"Data/{name}.h4r": pack, f"{name}.exe": image.finish(name + ".h4r")}
+    result = {hooks.DLL_NAME: hooks.DLL} if linked else {}
+    resource = stem(size) + ".h4r"
+    result[f"Data/{resource}"] = archive(tables)
+    result[stem(size, linked) + ".exe"] = image.finish(resource)
+    return result
 
 
 def digest(payload):
@@ -115,7 +119,7 @@ def install(root, artifacts, check=False, dry_run=False, *, create_saves=True):
         raise
 
 
-def prepare(root, sizes):
+def prepare(root, sizes, *, linked=True):
     exe = (root / "heroes4.exe").read_bytes()
     Image(exe)  # fail on the wrong build before accessing its archives
     data = root / "Data"
@@ -123,7 +127,7 @@ def prepare(root, sizes):
     layouts = originals(data, {layout_for(*size) for size in sizes})
     result = {"Heroes4K-Readme.txt": corrected_readme(root / "Readme.txt")}
     for size in dict.fromkeys(sizes):
-        result.update(build(exe, help_tables, layouts, size))
+        result.update(build(exe, help_tables, layouts, size, linked=linked))
     return result
 
 
@@ -147,6 +151,11 @@ def main(args=None):
         action="store_true",
         help="Include the portable Windows launcher beside the game copies",
     )
+    parser.add_argument(
+        "--standalone",
+        action="store_true",
+        help="Build a separate -Standalone.exe with the fixes built in instead of loading Heroes4K.dll",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--verify", action="store_true", help="Compare installed outputs without writing"
@@ -156,7 +165,7 @@ def main(args=None):
     sizes = opt.resolution or [MAX_SIZE]
     try:
         root = opt.game.resolve(strict=True)
-        files = prepare(root, sizes)
+        files = prepare(root, sizes, linked=not opt.standalone)
         if opt.launcher:
             from tools.package import launcher_files
 
@@ -174,7 +183,7 @@ def main(args=None):
     else:
         print(f"Ready in {root}")
         for size in dict.fromkeys(sizes):
-            print(f"  Launch {stem(size)}.exe for {size[0]}x{size[1]}")
+            print(f"  Launch {stem(size, not opt.standalone)}.exe for {size[0]}x{size[1]}")
     return 0
 
 
