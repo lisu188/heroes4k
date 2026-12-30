@@ -52,7 +52,7 @@ def dll_sections(base=TEST_BASE):
         exports[name] = base + address
     assert tuple(exports) == hooks.EXPORTS
 
-    # Only the nine references to our local .rdata constants move with this
+    # Only references to our local .rdata constants move with this
     # DLL. The game's own addresses remain fixed.
     reloc, total = struct.unpack_from("<II", dll, opt + 96 + 5 * 8)
     page, block = struct.unpack_from("<II", memory, reloc)
@@ -68,7 +68,7 @@ def dll_sections(base=TEST_BASE):
         assert table <= relative < table + length
         targets.append(relative)
         struct.pack_into("<I", memory, at, base + relative)
-    assert targets == list(range(table, table + 9 * 4, 4))
+    assert targets == list(range(table, table + length, 4))
     return exports, (base, bytes(memory))
 
 

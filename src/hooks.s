@@ -184,6 +184,19 @@ small_view:
     mov [esi+0xd0], edx
     ret
 
+# The stock startup code calls CreateSurface even after DirectDraw creation
+# fails. It also asks a missing primary surface for its pixel format. Follow
+# the same exit as a failed game window before either dereference.
+.global startup_display
+startup_display:
+    cmp dword ptr [0xad2544], 0
+    jz 1f
+    game call, 0x8d2c20
+    cmp dword ptr [0xad2548], 0
+    jz 1f
+    game jmp, 0x8d281e
+1:  game jmp, 0x8d2954
+
 # A display may expose no stock 16-bit resolution. In that case the
 # first DIB would be created with all three color masks unset. Honor
 # the enumerated format when present, otherwise initialize RGB565.
