@@ -163,7 +163,10 @@ def generate():
     result.extend(["}", *python_bytes("CODE", body)])
     result.extend([f'DLL_NAME = "{DLL_NAME}"', "EXPORTS = ("])
     result.extend(f'    "{name}",' for name in exports)
-    return "\n".join(result + [")", *python_bytes("DLL", linked), ""])
+    notice = (ROOT / "src/shared/LICENSE").read_text(encoding="ascii")
+    result.extend([")", *python_bytes("DLL", linked)])
+    result.extend(['GEOMETRY_NOTICE = b"""' + notice + '"""', ""])
+    return "\n".join(result)
 
 
 if __name__ == "__main__":

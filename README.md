@@ -42,7 +42,7 @@ Launch a copy directly from the game folder. The copies can coexist. Each launch
 | 3440×1440 | `Heroes4K-3440x1440.exe` | 1280×1024 |
 | 3840×2160 | `Heroes4K.exe` | 1280×1024 |
 
-The adventure map expands at the original pixel scale. The right-hand controls and their click targets move together. Fixed pictures, menus, towns and battles use the original layout centered on the wider screen. Text may look small on a high-density monitor. A 1280-wide build under 1024 pixels tall disables the conflicting stock 1280×1024 entry because several game windows only check the width.
+The adventure map expands at the original pixel scale. The right-hand controls and their click targets move together. Fixed pictures, menus, towns and battles use the original layout centered on the wider screen. The runtime and builder use the same screen limits. Custom heights of 1000 through 1022 pixels now fit the middle slot’s four-digit resolution label. Text may look small on a high-density monitor. A 1280-wide build under 1024 pixels tall disables the conflicting stock 1280×1024 entry because several game windows only check the width.
 
 Pick a size that your desktop and DirectDraw driver support. If DirectDraw or its first drawing surface is unavailable, the mod exits during startup. Try a smaller size and check the GOG display setup. The game can force fullscreen when a window would not fit. The campaign editor is unchanged.
 
@@ -61,7 +61,7 @@ The standard build uses DirectDraw 7, as the GOG game does. On systems without [
 * `--dry-run` builds in memory and checks for conflicts. `--verify` reads back all requested files and compares them with a fresh build. Repeat the same `-r` flags and include `--launcher` to verify the two launcher files too.
 * Each executable needs its matching file in `Data`, for example `Data/Heroes4K.h4r`. The builder verifies the local assets and will not replace a different file. Move older mod files aside before rebuilding. Keep generated files private.
 * Start `heroes4.exe` to play the original. The mod uses `h4ksv` for saves and `Data/h4k_scores.dat` for scores. Other preferences, including fullscreen, are shared. Back up saves before experimenting. Already-applied map actions and previously credited income cannot be reconstructed.
-* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files and `Heroes4K-Readme.txt`. Remove `Heroes4K.dll` when no linked copies remain. If installed, the `Heroes4K.cmd` and `Heroes4K.pyzw` pair can also be removed. Preserve the save folder and scores.
+* To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files, `Heroes4K-Readme.txt` and `Heroes4K-LICENSE.txt`. Remove `Heroes4K.dll` when no linked copies remain. If installed, the `Heroes4K.cmd` and `Heroes4K.pyzw` pair can also be removed. Preserve the save folder and scores.
 
 The supported build is English GOG Complete, Winds of War 3.0WoW, GOG build `57915408093044786`. Its `heroes4.exe` SHA-256 is `b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87`. The builder also checks `Readme.txt`, `Data/text.h4r` and the specific screen resources it reads from `heroes4.h4r` and `updates.h4r`. Other languages, combined mods and mixed-version multiplayer are untested.
 
@@ -80,5 +80,7 @@ The local overlay also corrects the Ankh of Life bonus, Grandmaster Melee defens
 ## Validation and references
 
 See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. This is an experimental mod. An earlier standalone build created a 3840×2160 window on Windows 11. Gameplay with the GOG display wrapper still needs verification.
+
+The DLL and standalone build use [Clash4K’s C++ geometry](src/shared/ORIGIN.md) for mode validation and centering. The builder includes its [MIT notice](src/shared/LICENSE) in `Heroes4K-LICENSE.txt`. Builds use the local source copy.
 
 The separate-copy approach follows [Pharaoh HD](https://github.com/lisu188/pharaoh-hd). [Verok's HD mod](https://heroes3wog.net/heroes-of-might-and-magic-iv-hd-resolution-mod-by-verok/) and [HoMM4Recomp's research](https://github.com/GameRecomp/HoMM4Recomp/blob/main/docs/RESEARCH.md) informed the screen classes, layer formats and centering. The [Equilibris change log](https://heroes3wog.net/heroes-4-equilibris-mod-hd-beta-release/) provided leads for the gameplay investigation. Heroes4K needs none of those projects at runtime.
