@@ -6,3 +6,4 @@ __pycache__/
 *.h4c
 *.h4s
 build/
+*.pyzw
