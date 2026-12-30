@@ -18,58 +18,84 @@
 .endif
 .endm
 
-# The editor stores an unsigned magnitude and a separate action direction.
-# A save stores the low byte/word of the *product*. Only a non-zero
-# decrease needs its high bits restored. Signed extension alone would
-# turn large increases into decreases (and vice versa).
+# These mid-function calls must preserve all registers except the
+# one that receives the decoded action.
 .global load_stat
 load_stat:
+    push eax
+    push ecx
     movzx edx, dl
-    test edx, edx
-    jz 1f
-    cmp dword ptr [edi+0x14], 0
-    jge 1f
-    sub edx, 256
-1:  ret
+    push 256
+    push dword ptr [edi+0x14]
+    push edx
+    call h4_restore
+    add esp, 12
+    mov edx, eax
+    pop ecx
+    pop eax
+    ret
 
 .global load_population
 load_population:
+    push edx
+    push ecx
     movzx eax, ax
-    test eax, eax
-    jz 1f
-    cmp dword ptr [edi+0x10], 0
-    jge 1f
-    sub eax, 65536
-1:  ret
+    push 65536
+    push dword ptr [edi+0x10]
+    push eax
+    call h4_restore
+    add esp, 12
+    pop ecx
+    pop edx
+    ret
 
-# Reset even when resuming an old game with a stale idle counter.
+# The hire site uses EBP and the daily method receives this in ECX.
+# The action byte and four-byte counter are four bytes apart.
 .global hire
 hire:
-    mov byte ptr [ebp+0x48], 1
-    mov dword ptr [ebp+0x4c], 0
+    push eax
+    push ecx
+    push edx
+    lea eax, [ebp+0x48]
+    lea edx, [ebp+0x4c]
+    push 1
+    push edx
+    push eax
+    call h4_tavern
+    add esp, 12
+    pop edx
+    pop ecx
+    pop eax
     mov byte ptr [esp+4+0xd8], 0x17   # restore caller's unwind state
     ret
 
 .global tavern_day
 tavern_day:
+    push ecx
+    push edx
+    lea eax, [ecx+0x48]
+    lea edx, [ecx+0x4c]
+    push 0
+    push edx
+    push eax
+    call h4_tavern
+    add esp, 12
+    pop edx
+    pop ecx
     xor eax, eax
-    cmp byte ptr [ecx+0x48], al
-    je 1f
-    inc dword ptr [ecx+0x4c]
-    cmp dword ptr [ecx+0x4c], 7
-    jl 2f
-    mov byte ptr [ecx+0x48], al
-1:  mov [ecx+0x4c], eax
-2:  ret
+    ret
 
-# Bit 8 is the Prison. The built mask starts at +a4, allowed at +cc.
 .global prison
 prison:
-    # Never remove a Prison that the designer explicitly placed.
-    test byte ptr [ebp+0xcd], 1
-    jz 1f
-    or ah, 1
-1:  mov [ebp+0xa4], eax
+    push ecx
+    push edx
+    push dword ptr [ebp+0xcc]     # allowed mask
+    push eax                       # built mask
+    call h4_prison
+    add esp, 8
+    pop edx
+    pop ecx
+    mov [ebp+0xa4], eax
     ret
 
 # The forecast and its town subtotal use different stack frames.
@@ -84,52 +110,24 @@ breakdown:
     lea edx, [esp+4+0x98]
     mov eax, [esp+4+0xfc]
 occupants:
-    push ebx
-    push esi
-    push edi
-    push ebp
     push ecx
-    mov ebx, edx
-    mov ebp, eax
-    lea esi, [ecx+0x54+0x10]   # town army, first slot
-    mov edi, 7
-1:  mov ecx, [esi]
-    test ecx, ecx
-    jz 2f
-    add ecx, 8
-    mov edx, [ecx]
-    call [edx+0x40]           # counted troops in this slot
-    test eax, eax
-    jz 2f
-    mov ecx, [esi]
-    mov eax, [ecx]
-    push ebx
-    push ebp
-    call [eax+0x60]           # same virtual income method as field armies
-2:  add esi, 4
-    dec edi
-    jnz 1b
+    push edx
+    push eax
+    lea eax, [ecx+0x54+0x10]   # town army, first slot
+    push eax
+    call h4_occupants
+    add esp, 12
     pop ecx
-    pop ebp
-    pop edi
-    pop esi
-    pop ebx
-    game jmp, 0x89a2b0              # original building yield, exactly once
+    game jmp, 0x89a2b0         # original building yield, exactly once
 
-# Fixed screens have the original class's size. Only center the selected
-# mode, since the player can still switch to an unmodified resolution.
+# EDX:EAX is the i386 return pair for y:x. Keep the game's this pointer.
 center:
-    mov eax, [0xad2508]
-    cmp eax, [active_width]
-    jne 1f
-    mov edx, [0xad250c]
-    sub eax, [skin_width]
-    sub edx, [skin_height]
-    shr eax, 1
-    shr edx, 1
-    ret
-1:  xor eax, eax
-    xor edx, edx
+    push ecx
+    push offset active_width
+    push 0xad2508
+    call h4_center
+    add esp, 8
+    pop ecx
     ret
 
 .global menu_picture, town_picture, battlefield, town_size

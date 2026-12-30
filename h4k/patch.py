@@ -272,10 +272,12 @@ class Image:
         self.edit(0x773E9F, b"\x0f\xb6\x86\xfc\0\0\0\xbf" + third_height + b"\x90\x90")
         # Only the caption is text. The neighboring IDs identify controls
         # in dialog.options and must keep their stock names.
+        # All three fields occupy 12 bytes including padding. The 1024
+        # skin also covers four-digit heights from 1000 through 1022.
         self.edit(
             CAPTIONS[slot],
-            f"{width} x {height}\0".encode("ascii"),
-            f"{base_w} x {base_h}".encode("ascii").ljust(12 if slot == 2 else 11, b"\0"),
+            f"{width} x {height}\0".encode("ascii").ljust(12, b"\0"),
+            f"{base_w} x {base_h}".encode("ascii").ljust(12, b"\0"),
         )
 
         self.hook(0x75FA98, "guild_class", 6)

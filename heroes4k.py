@@ -129,7 +129,10 @@ def prepare(root, sizes, *, linked=True, directdraw4=False):
     data = root / "Data"
     help_tables = help_resources(data / "text.h4r")
     layouts = originals(data, {layout_for(*size) for size in sizes})
-    result = {"Heroes4K-Readme.txt": corrected_readme(root / "Readme.txt")}
+    result = {
+        "Heroes4K-Readme.txt": corrected_readme(root / "Readme.txt"),
+        "Heroes4K-LICENSE.txt": hooks.GEOMETRY_NOTICE,
+    }
     for size in dict.fromkeys(sizes):
         result.update(
             build(exe, help_tables, layouts, size, linked=linked, directdraw4=directdraw4)

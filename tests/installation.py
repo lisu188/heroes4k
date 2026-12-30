@@ -151,12 +151,17 @@ class GameFiles(unittest.TestCase):
     def test_build(self):
         for size in [
             (1280, 720),
+            (1280, 766),
+            (1280, 768),
+            (1600, 1000),
+            (1280, 1022),
             (1366, 768),
             (1600, 900),
             (1280, 1024),
             (1920, 1080),
             (2560, 1440),
             (3440, 1440),
+            (3838, 2158),
             (3840, 2160),
         ]:
             with self.subTest(resolution=size):
