@@ -198,6 +198,8 @@ legacy_display:
 # the same exit as a failed game window before either dereference.
 .global startup_display
 startup_display:
+    test eax, eax              # result of SetCooperativeLevel
+    js 1f
     cmp dword ptr [0xad2544], 0
     jz 1f
     game call, 0x8d2c20
@@ -205,6 +207,30 @@ startup_display:
     jz 1f
     game jmp, 0x8d281e
 1:  game jmp, 0x8d2954
+
+# Windowed surface setup is also called on display changes.
+.global window_clipper
+window_clipper:
+    push dword ptr [0xad2530]
+    push dword ptr [0xad2544]
+    call h4_clipper
+    add esp, 8
+    mov [0xad2540], eax
+    ret
+
+# DirectDraw passes the same arguments in two different register pairs.
+.global startup_format, surface_format
+startup_format:
+    push ecx
+    push esi
+    jmp query_format
+surface_format:
+    push edx
+    push eax
+query_format:
+    call h4_format
+    add esp, 8
+    ret
 
 # A display may expose no stock 16-bit resolution. In that case the
 # first DIB would be created with all three color masks unset. Honor
