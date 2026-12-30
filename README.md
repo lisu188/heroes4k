@@ -69,6 +69,6 @@ The local overlay also corrects the Ankh of Life bonus, Grandmaster Melee defens
 
 ## Validation and references
 
-See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. This is an experimental mod. Full Windows gameplay and the GOG display wrapper still need verification.
+See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. This is an experimental mod. The 4K build created a 3840×2160 window on Windows 11. Gameplay with the GOG display wrapper still needs verification.
 
 The separate-copy approach follows [Pharaoh HD](https://github.com/lisu188/pharaoh-hd). [Verok's HD mod](https://heroes3wog.net/heroes-of-might-and-magic-iv-hd-resolution-mod-by-verok/) and [HoMM4Recomp's research](https://github.com/GameRecomp/HoMM4Recomp/blob/main/docs/RESEARCH.md) informed the screen classes, layer formats and centering. The [Equilibris change log](https://heroes3wog.net/heroes-4-equilibris-mod-hd-beta-release/) provided leads for the gameplay investigation. Heroes4K needs none of those projects at runtime.
