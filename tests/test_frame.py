@@ -1,0 +1,47 @@
+"""Frame checks use synthetic colors, positions and archive members."""
+
+import io
+import unittest
+
+from h4k.layers import encode_layout
+from h4k.resources import archive
+from .frame import count_matches, measure, read_ppm, samples
+from .test_layouts import sample
+
+
+class Frame(unittest.TestCase):
+    def test_exact_capture(self):
+        pixel = b"\n\x08\xa1"
+        image = b"P6\n1 1\n255\n" + pixel
+        self.assertEqual(read_ppm(io.BytesIO(image), (1, 1)), pixel)
+        for wrong in (
+            image.replace(b"P6", b"P3"),
+            image.replace(b"1 1", b"2 1"),
+            image.replace(b"255", b"127"),
+            image[:-1],
+            image + b"\0",
+        ):
+            with self.assertRaises(ValueError):
+                read_ppm(io.BytesIO(wrong), (1, 1))
+
+    def test_channel_order_and_offset(self):
+        box = (1, 1, 4, 2)
+        layer = sample("LEft", box, 4)
+        layer.palette = bytes([0, 0, 0, 0, 0, 0, 255, 54, 18])
+        layer.replace(box, [(1, bytes([2, 2]), bytes([8, 15]))])
+        self.assertEqual(list(samples(layer, 1)), [(3, 1, (18, 54, 255))])
+        pixels = bytes(21) + bytes([16, 52, 248])
+        self.assertEqual(count_matches(pixels, (4, 2), samples(layer, 1)), (1, 1))
+        self.assertEqual(count_matches(bytes(24), (4, 2), samples(layer, 1)), (0, 1))
+        with self.assertRaises(ValueError):
+            count_matches(pixels, (3, 2), samples(layer, 1))
+
+    def test_wrong_position(self):
+        size = 1366, 768
+        layers = [sample("LEft", (0, 0, 1, 1)), sample("Right", (1365, 767, 1366, 768))]
+        data = archive({"layers.adventure.1024.h4d": encode_layout(layers)})
+        pixels = bytes([255] * 3) + bytes(3 * (1366 * 768 - 1))
+        scores = measure(pixels, size, io.BytesIO(data), "adventure")
+        self.assertEqual(scores, {"left": (1, 1), "right": (0, 1)})
+        with self.assertRaises(ValueError):
+            measure(pixels, size, io.BytesIO(data), "menu.main")

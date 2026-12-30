@@ -10,7 +10,7 @@ python3 -B -m tests.display "$game"
 python3 -B -m tests.engine "$game"
 ```
 
-The first command includes 30 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing any runtime source under `src/`. This step uses freestanding 32-bit C++17 and GNU binutils with ELF i386 and i386pe support. The committed payload was built with g++ 13.3 and binutils 2.42. No 32-bit C++ runtime is needed. The assembly test skips if those tools are unavailable.
+The first command includes 33 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing any runtime source under `src/`. This step uses freestanding 32-bit C++17 and GNU binutils with ELF i386 and i386pe support. The committed payload was built with g++ 13.3 and binutils 2.42. No 32-bit C++ runtime is needed. The assembly test skips if those tools are unavailable.
 
 The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1280×766, 1280×768, 1280×1022, 1280×1024, 1366×768, 1600×900, 1600×1000, 1920×1080, 2560×1440, 3440×1440, 3838×2158 and 3840×2160. It also compares the standalone builds at 720p and 4K with their DLL counterparts. It reopens every generated archive and checks screen bounds, control images, position changes, resolution captions, section permissions, checksums and the original executable hash. On extended backgrounds and the sidebar, it compares every original image span after conversion to RGB565, including alpha where present. The frame uses spare palette slots or duplicates of existing 16-bit colors. Index zero remains reserved.
 
@@ -65,6 +65,21 @@ These checks replay the selected records through the game routines with small in
 3. Save and reload, verify the save path, end a turn and enter combat. Check the battlefield, spell help, cursor and exit controls.
 4. Where the driver offers another slot, change resolution from the menu and the adventure screen. Confirm that labels, pointer coordinates and artwork still agree.
 5. Exit and launch the original game to check isolation. Keep all personal saves and screenshots outside the repository.
+
+### Compare a private frame
+
+The optional verifier takes a full, unscaled QEMU P6 PPM capture from a private test session. Supply the directory containing the matching generated archive. Use the actual game size. For example, on a private 4K session run
+
+```bash
+python3 -B -m tests.frame "$game" 3840x2160 menu.main /private/menu.ppm
+python3 -B -m tests.frame "$game" 3840x2160 adventure /private/map.ppm
+```
+
+The other scene names are `town` and `combat`. The check rejects truncated frames, extra data and different dimensions. It samples opaque pixels from the installed layer positions, skips black and near-black entries and allows up to eight levels of variation in each color channel for 16-bit display conversion. The output contains only regional counts. The program writes no capture or game data.
+
+Interpret the numbers by region. For example, the menu frame alone can also match a different fixed screen. Check the five buttons separately. A hovered button, open dialog, moving icon or army can cover part of the underlying layer. The measurements complement checks of the map content, driver mode, cursor and input. No percentage alone establishes playability.
+
+The local calibration used sparse synthetic frames populated only at the reference positions. At 3840×2160 it matched 52,763 menu samples, 31,438 adventure samples, 1,819 town samples and 680 combat samples. Shifting that sparse test pattern one pixel to the right gave zero matches. Empty frames also gave zero matches at 1280×720, 1366×768, 1920×1080 and 3840×2160. These are calibration results, separate from a real game run.
 
 ## Observations
 
