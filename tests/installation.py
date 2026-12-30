@@ -73,6 +73,29 @@ class GameFiles(unittest.TestCase):
         struct.pack_into("<I", temp, OPTIONAL + 64, 0)
         self.assertEqual(checksum(temp), stored)
 
+    def compare_picture(self, before, after, dx, dy):
+        """Compare every original span after translation to the game's RGB565."""
+
+        def conversions(layer):
+            table = list(struct.iter_unpack("BBB", layer.palette))
+            colors = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3) for b, g, r in table]
+            return [bytes(c >> shift & 255 for c in colors).ljust(256, b"\x00") for shift in (0, 8)]
+
+        expected, actual = conversions(before), conversions(after)
+        new_rows = iter(after.rows())
+        for _ in range(before.box[1] + dy - after.box[1]):
+            next(new_rows)
+        for i, (start, pixels, mask) in enumerate(before.rows()):
+            left, colors, alpha = next(new_rows)
+            x = start + before.box[0] + dx - after.box[0] - left
+            segment = colors[x : x + len(pixels)]
+            for a, b in zip(expected, actual):
+                self.assertEqual(pixels.translate(a), segment.translate(b), (before.name, i))
+            if mask is not None:
+                self.assertEqual(mask, alpha[x : x + len(mask)])
+            elif after.mode == 1:
+                self.assertEqual(pixels.count(0), segment.count(0))
+
     def verify_layout(self, key, decoded, base, w, h):
         dx, dy = w - base.width, h - base.height
         old = decode_layout(self.source[key])
@@ -85,6 +108,7 @@ class GameFiles(unittest.TestCase):
             if key.startswith("layers.adventure."):
                 if after.name == "Right":
                     self.assertEqual(after.box, (before.box[0] + dx, 0, w, h))
+                    self.compare_picture(before, after, dx, dy // 2)
                     continue
                 if after.name.lower().split("_")[0] in ("left", "right", "top", "bottom"):
                     continue
@@ -94,6 +118,7 @@ class GameFiles(unittest.TestCase):
                 background = "Bottom" if "win_lose" in key else "Background"
                 if after.name == background and (dx or dy):
                     self.assertEqual(after.box, (0, 0, w, h))
+                    self.compare_picture(before, after, dx // 2, dy // 2)
                     continue
                 offset_x, offset_y = dx // 2, dy // 2
             before.move(offset_x, offset_y)

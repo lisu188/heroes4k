@@ -83,7 +83,7 @@ def taller(layer, extra):
         # All instruments and their click targets stay together. The
         # background of the sidebar extends equally above and below them.
         pad = extra // 2
-        extra_rows = sidebar(layer, right - x, pad)
+        extra_rows = sidebar(layer, rows, right - x, pad)
         rows = extra_rows + rows + extra_rows
     else:
         split = len(rows) // 2
@@ -121,17 +121,17 @@ def surround(layer, dx, dy, base_w=1280, base_h=1024):
         layer.mode = 1
     pad_x, pad_y = dx // 2, dy // 2
     width, height = base_w + dx, base_h + dy
-    border = matte(layer, width, pad_x)
-    outside = border(0)
+    border = matte(layer, rows, width, pad_x)
     clear = bytes(base_w)
     full = b"\x0f" * width
 
     def lines():
         for y in range(height):
             if y < pad_y or y >= pad_y + base_h:
-                yield 0, border(max(pad_y - y, y - pad_y - base_h + 1)), full
+                yield 0, border(y, max(pad_y - y, y - pad_y - base_h + 1)), full
                 continue
-            row = bytearray(outside[:pad_x] + clear + outside[:pad_x])
+            row = border(y)
+            row[pad_x : pad_x + base_w] = clear
             opacity = None
             if layer.mode == 4:
                 opacity = bytearray(full[:pad_x] + clear + full[:pad_x])
@@ -157,9 +157,9 @@ def reshape(key, original, width, height):
     if key.startswith("layers.adventure."):
         adventure(layers, dx, dy, layout.width)
     else:
-        matte = "Bottom" if key.startswith("layers.dialog.win_lose.") else "Background"
+        background = "Bottom" if key.startswith("layers.dialog.win_lose.") else "Background"
         for layer in layers:
             layer.move(dx // 2, dy // 2)
-            if layer.name == matte:
+            if layer.name == background:
                 surround(layer, dx, dy, layout.width, layout.height)
     return encode_layout(layers)
