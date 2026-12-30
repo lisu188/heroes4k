@@ -184,6 +184,17 @@ small_view:
     mov [esi+0xd0], edx
     ret
 
+# Optional older DirectDraw API. The game passes (null, output, IID, null).
+# Preserve its stdcall boundary around the freestanding C++ helper.
+.global legacy_display
+legacy_display:
+    push dword ptr [esp+12]
+    push dword ptr [esp+12]
+    push dword ptr [0x970018]
+    call h4_draw4
+    add esp, 12
+    ret 16
+
 # The stock startup code calls CreateSurface even after DirectDraw creation
 # fails. It also asks a missing primary surface for its pixel format. Follow
 # the same exit as a failed game window before either dereference.
@@ -219,11 +230,3 @@ overlay:
     game call, 0x7ff910
     add esp, 4
     game jmp, 0x7ff910
-.ifndef LINKED
-.balign 4
-.global active_width, skin_width, skin_height, resource_name
-active_width: .long 0
-skin_width:   .long 0
-skin_height:  .long 0
-resource_name:                    # builder appends a terminated ASCII path
-.endif

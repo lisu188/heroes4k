@@ -10,7 +10,7 @@ python3 -B -m tests.display "$game"
 python3 -B -m tests.engine "$game"
 ```
 
-The first command includes 27 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s`. This step requires GNU binutils with ELF i386 and i386pe support. The committed payload was built with version 2.42. The assembly test skips if those tools are unavailable.
+The first command includes 28 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing `src/hooks.s` or `src/runtime.cpp`. This step uses freestanding 32-bit C++17 and GNU binutils with ELF i386 and i386pe support. The committed payload was built with g++ 13.3 and binutils 2.42. No 32-bit C++ runtime is needed. The assembly test skips if those tools are unavailable.
 
 The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1366×768, 1600×900, 1280×1024, 1920×1080, 2560×1440, 3440×1440 and 3840×2160. It also compares the standalone builds at 720p and 4K with their DLL counterparts. It reopens every generated archive and checks screen bounds, control images, position changes, resolution captions, section permissions, checksums and the original executable hash. On extended backgrounds and the sidebar, it compares every original image span after conversion to RGB565, including alpha where present. The frame uses spare palette slots or duplicates of existing 16-bit colors. Index zero remains reserved.
 
@@ -18,9 +18,13 @@ The last two commands require Linux, GNU binutils and `qemu-system-i386`. A head
 
 The startup test follows the code from `0x8D27FA` through the attempt to create the first drawing surface. The original code can call into DirectDraw with no object, and then use an absent surface to query its pixel format. The tests replace the external calls with counters. Both mod builds take the game’s existing early exit in the two failure cases. With a valid object and surface they follow the original success path.
 
+### DirectDraw 4 compatibility
+
+The original Windows 98 SE DirectDraw library in the local test media exports `DirectDrawCreate` and lacks `DirectDrawCreateEx`. An opt-in executable uses `DirectDrawCreate` followed by a query for `IDirectDraw4`. The C++ routine releases the temporary reference. The assembly adapts the game’s four-argument call. The display suite checks both variants for a failed factory, a failed interface query and a successful query. It checks the parameter stack, returned pointer, interface ID, result code and release count. The Windows play check is separate.
+
 ## DLL and executable layout
 
-The same assembly builds the standalone routines and a PE32 DLL with 16 exports. The new executable preserves the original 12 import descriptors, adds the mod’s named imports and uses small jumps in the aligned end of the code section. The DLL’s address table is in writable, non-executable data. The original executable’s load configuration sits at the start of the next section header, so the builder moves its 64 bytes intact before using that header. See the [Microsoft PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
+The same C++ and assembly build the standalone routines and a PE32 DLL with 17 exports. The new executable preserves the original 12 import descriptors, adds the mod’s named imports and uses small jumps in the aligned end of the code section. The DLL’s address table is in writable, non-executable data. The original executable’s load configuration sits at the start of the next section header, so the builder moves its 64 bytes intact before using that header. See the [Microsoft PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
 
 The test reads the exported names, import thunks and relocation records from the generated files. It exercises the DLL at `0x01500000` in the diskless test VM, away from its preferred base of `0x01200000`. The real Windows loader and DirectDraw are separate play checks. No system DLL is replaced.
 

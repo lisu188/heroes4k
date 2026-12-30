@@ -1,4 +1,4 @@
-"""Regenerate the portable installer payload with GNU binutils."""
+"""Regenerate the portable installer payload with GNU C++ and binutils."""
 
 from pathlib import Path
 import subprocess
@@ -7,10 +7,60 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 0xAD9000
 DLL_NAME = "Heroes4K.dll"
-PARAMETERS = ("active_width", "skin_width", "skin_height", "resource_name")
+# Fixed game-side data layout. Changes to the DLL or helper sizes must not
+# move a previous executable's parameters.
+PARAMETERS = {
+    "active_width": BASE + 0x800,
+    "skin_width": BASE + 0x804,
+    "skin_height": BASE + 0x808,
+    "resource_name": BASE + 0x80C,
+}
 
 
-def link_dll(tmp, addresses, exports):
+def compile_runtime(tmp):
+    obj = tmp / "runtime.o"
+    subprocess.run(
+        [
+            "g++",
+            "-std=c++17",
+            "-m32",
+            "-march=i386",
+            "-Os",
+            "-ffreestanding",
+            "-fno-stack-protector",
+            "-fno-pic",
+            "-fno-pie",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-fno-asynchronous-unwind-tables",
+            "-fno-unwind-tables",
+            "-fcf-protection=none",
+            "-fno-ident",
+            "-mpreferred-stack-boundary=2",
+            "-mincoming-stack-boundary=2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-c",
+            ROOT / "src/runtime.cpp",
+            "-o",
+            obj,
+        ],
+        check=True,
+    )
+    if subprocess.check_output(["nm", "-u", obj]).strip():
+        raise ValueError("Unexpected C++ runtime dependency")
+    return obj
+
+
+def assemble(obj, linked):
+    flags = ["--defsym", "LINKED=1"] if linked else []
+    for symbol, address in PARAMETERS.items():
+        flags.extend(["--defsym", f"{symbol}={address:#x}"])
+    subprocess.run(["as", "--32", *flags, "-o", obj, ROOT / "src/hooks.s"], check=True)
+
+
+def link_dll(tmp, runtime, exports):
     """Use the Windows PE linker for exports and base relocations."""
     obj = tmp / "linked.o"
     definitions = tmp / "Heroes4K.def"
@@ -19,10 +69,7 @@ def link_dll(tmp, addresses, exports):
         f"LIBRARY {DLL_NAME}\nEXPORTS\n" + "".join(f"    {name}\n" for name in exports),
         encoding="ascii",
     )
-    flags = ["--defsym", "LINKED=1"]
-    for symbol in PARAMETERS:
-        flags.extend(["--defsym", f"{symbol}={addresses[symbol]:#x}"])
-    subprocess.run(["as", "--32", *flags, "-o", obj, ROOT / "src/hooks.s"], check=True)
+    assemble(obj, True)
     subprocess.run(
         [
             "ld",
@@ -51,6 +98,7 @@ def link_dll(tmp, addresses, exports):
             "-o",
             dll,
             obj,
+            runtime,
             definitions,
         ],
         check=True,
@@ -69,7 +117,8 @@ def generate():
     with tempfile.TemporaryDirectory() as tmp:
         obj = Path(tmp) / "hooks.o"
         binary = Path(tmp) / "hooks.bin"
-        subprocess.run(["as", "--32", "-o", obj, ROOT / "src/hooks.s"], check=True)
+        runtime = compile_runtime(Path(tmp))
+        assemble(obj, False)
         subprocess.run(
             [
                 "ld",
@@ -85,21 +134,28 @@ def generate():
                 "-o",
                 binary,
                 obj,
+                runtime,
             ],
             check=True,
         )
         symbols = subprocess.check_output(["nm", "-gn", obj], text=True)
         addresses = {}
         for line in symbols.splitlines():
-            offset, kind, name = line.split()
+            fields = line.split()
+            if len(fields) == 2 and fields[0] == "U" and fields[1].startswith("h4_"):
+                continue  # C++ calls are resolved by both link steps.
+            offset, kind, name = fields
             if kind != "T":
                 raise ValueError(f"Unresolved symbol or data in hooks: {line}")
             addresses[name] = BASE + int(offset, 16)
         body = binary.read_bytes()
-        exports = sorted(set(addresses) - set(PARAMETERS))
-        linked = link_dll(Path(tmp), addresses, exports)
+        if len(body) > PARAMETERS["active_width"] - BASE:
+            raise ValueError("Standalone code overlaps display parameters")
+        exports = sorted(addresses)
+        addresses.update(PARAMETERS)
+        linked = link_dll(Path(tmp), runtime, exports)
     result = [
-        '"""Generated from src/hooks.s by tools/assemble.py. Do not edit."""',
+        '"""Generated from src/hooks.s and src/runtime.cpp by tools/assemble.py. Do not edit."""',
         f"BASE = {BASE:#x}",
         "ENTRY = {",
     ]

@@ -45,17 +45,35 @@ class Builder(unittest.TestCase):
     def test_dll_exports_and_relocation(self):
         normal, (_, at_link) = dll_sections(0x1200000)
         shifted, (_, at_load) = dll_sections()
-        self.assertEqual(len(normal), 16)
+        self.assertEqual(len(normal), 17)
         self.assertIn("load_stat", normal)
         self.assertIn("overlay", normal)
         self.assertEqual({name: addr + 0x300000 for name, addr in normal.items()}, shifted)
         self.assertNotEqual(at_link, at_load)
+        self.assertEqual(stem((3840, 2160), directdraw4=True), "Heroes4K-DDraw4")
         self.assertEqual(stem((3840, 2160), False), "Heroes4K-Standalone")
         self.assertEqual(stem((1920, 1080), False), "Heroes4K-1920x1080-Standalone")
 
     def test_wrong_game(self):
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             Image(b"not the target build")
+
+    def test_missing_or_different_dll(self):
+        files = {hooks.DLL_NAME: hooks.DLL, **self.files}
+        library = self.root / hooks.DLL_NAME
+        with self.assertRaisesRegex(ValueError, "Missing output: .*Heroes4K.dll"):
+            install(self.root, files, check=True)
+        for wrong in (b"truncated", bytes(len(hooks.DLL))):
+            library.write_bytes(wrong)
+            with self.assertRaisesRegex(ValueError, "differs"):
+                install(self.root, files)
+            self.assertEqual(library.read_bytes(), wrong)
+            self.assertFalse((self.root / "Example.exe").exists())
+            self.assertFalse((self.root / "Data/Example.h4r").exists())
+        library.unlink()
+        install(self.root, files)
+        install(self.root, files, check=True)
+        self.assertEqual(library.read_bytes(), hooks.DLL)
 
     def test_preflight(self):
         (self.root / "Example.exe").write_bytes(b"keep")
@@ -144,14 +162,14 @@ class Builder(unittest.TestCase):
         self.assertEqual(checksum(b"\0\0\0\0"), 4)
 
     @unittest.skipUnless(
-        os.name == "posix" and all(shutil.which(x) for x in ("as", "ld", "nm")),
-        "GNU binutils required to reassemble",
+        os.name == "posix" and all(shutil.which(x) for x in ("as", "ld", "nm", "g++")),
+        "GNU binutils and g++ required to rebuild",
     )
     def test_assembly_is_current(self):
         from tools.assemble import generate
 
         self.assertEqual(Path(hooks.__file__).read_text(encoding="ascii"), generate())
-        self.assertEqual(hooks.ENTRY["resource_name"], hooks.BASE + len(hooks.CODE))
+        self.assertLessEqual(len(hooks.CODE), hooks.ENTRY["active_width"] - hooks.BASE)
 
 
 class Resources(unittest.TestCase):

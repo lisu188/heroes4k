@@ -19,7 +19,9 @@ LOAD_CONFIG = DIRECTORIES + 10 * 8
 # The final aligned bytes of the original .text section hold the short
 # import thunks needed by the game's five-byte calls.
 THUNKS = 0x96F310
-CONFIG_OFFSET = 0x200
+CONFIG_OFFSET = 0x900
+DDRAW7 = bytes.fromhex("c05ee6159c3bd211b92f00609797ea5b")
+DDRAW4 = bytes.fromhex("9a50599cbd39d1118c4a00c04fd930c5")
 # Immediate operands used for dispatch, mode changes, and DirectDraw
 # enumeration in each of the three classes. Identical numbers elsewhere
 # have unrelated uses. Image.constant checks every operand before writing.
@@ -170,7 +172,9 @@ class Image:
         self.data = bytearray(original)
         self.edits = []
         self.linked = linked
-        self.code = bytearray(len(hooks.CODE) if linked else hooks.CODE)
+        self.code = bytearray(hooks.ENTRY["resource_name"] - hooks.BASE)
+        if not linked:
+            self.code[: len(hooks.CODE)] = hooks.CODE
 
     def edit(self, va, replacement, expected=None):
         # .text, .rdata and the initialized part of .data are file aligned.
@@ -211,6 +215,16 @@ class Image:
         self.hook(0x89A997, "prison", 9)
         self.hook(0x7E1163, "forecast")
         self.hook(0x7E14EB, "breakdown")
+
+    def directdraw4(self):
+        """Use the Windows 98 factory and request the IDirectDraw4 interface."""
+        self.edit(
+            0xA44C9C,
+            b"\0\0DirectDrawCreate\0\0\0",
+            b"\x08\0DirectDrawCreateEx\0",
+        )
+        self.edit(0x9995F0, DDRAW4, DDRAW7)
+        self.hook(0x8D27F5, "legacy_display")
 
     def display(self, width, height):
         """Map one slot to the chosen size. Keep native controls and captions."""

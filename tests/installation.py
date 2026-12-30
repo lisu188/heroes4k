@@ -75,7 +75,9 @@ class GameFiles(unittest.TestCase):
         self.assertLessEqual(size, disk)
         self.assertEqual(struct.unpack_from("<I", image, OPTIONAL + 56)[0], rva + disk)
         self.assertEqual(
-            image[pos + len(hooks.CODE) : pos + CONFIG_OFFSET].rstrip(b"\0"),
+            image[pos + hooks.ENTRY["resource_name"] - hooks.BASE : pos + CONFIG_OFFSET].rstrip(
+                b"\0"
+            ),
             f"data/{stem((w,h))}.h4r".encode("ascii"),
         )
         self.assertEqual(

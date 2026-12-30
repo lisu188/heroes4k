@@ -52,6 +52,10 @@ The default game copies use [Windows load-time linking](https://learn.microsoft.
 
 For a copy with the same code built in, clear **Load Heroes4K.dll at startup** in the launcher or add `--standalone` on the command line. This produces `Heroes4K-Standalone.exe` at 4K or, for example, `Heroes4K-1920x1080-Standalone.exe` at 1080p. Both variants of a size use the same local resource archive and save folder. Add `--standalone` to `--verify` to check that variant.
 
+### Older DirectDraw drivers
+
+The standard build uses DirectDraw 7, as the GOG game does. On systems without [DirectDrawCreateEx](https://learn.microsoft.com/en-us/windows/win32/api/ddraw/nf-ddraw-directdrawcreateex), try the experimental command-line option `--directdraw4`. For example, `py -3 heroes4k.py --game $game --directdraw4` builds **`Heroes4K-DDraw4.exe`** with the same DLL and 4K archive. This copy uses the older DirectDraw factory, then requests the version 4 interface. This option is separate from the resolution and can be combined with `--standalone`. Run the builder on a system with Python 3.9 or newer. An older Windows installation may still lack suitable display modes or other game dependencies.
+
 ## Keep your original game
 
 * `--dry-run` builds in memory and checks for conflicts. `--verify` reads back all requested files and compares them with a fresh build. Repeat the same `-r` flags and include `--launcher` to verify the two launcher files too.
