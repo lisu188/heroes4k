@@ -123,6 +123,38 @@ def block(begin, end):
 
 
 class Display(unittest.TestCase):
+    def test_startup_failures(self):
+        # Record entry to primary surface creation and the next rendering
+        # stage. Both stages need a valid object in the original game.
+        ranges = [
+            (0x8D27FA, 0x8D281E),
+            (0x8D281E, asm("mov eax, 1\nret")),
+            (0x8D2954, asm("xor eax, eax\nret")),
+            (0x8D2C20, asm("inc dword ptr [0x220100]\nret")),
+            (0x220400, asm("xor eax, eax\nret 12")),
+        ]
+        code = """
+            mov dword ptr [0x220000], 0x220300
+            mov dword ptr [0x220350], 0x220400
+        """
+        for draw, surface in [(0, 0), (0x220000, 0), (0x220000, 0x220800)]:
+            code += f"""
+                mov dword ptr [0xad2544], {draw}
+                mov dword ptr [0xad2548], {surface}
+                mov dword ptr [0x220100], 0
+                call 0x8d27fa
+                call put
+                mov eax, [0x220100]
+                call put
+            """
+        stock = (GAME / "heroes4.exe").read_bytes()
+        self.assertEqual(run(stock, code, ranges), [1, 1, 1, 1, 1, 1])
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                patched = Image(stock, linked=linked)
+                patched.display(3840, 2160)
+                self.assertEqual(run(patched.finish(), code, ranges), [0, 0, 0, 1, 1, 1])
+
     def test_change_modes(self):
         self.check_modes(True)
         self.check_modes(False)

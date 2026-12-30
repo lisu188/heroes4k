@@ -44,7 +44,7 @@ Launch a copy directly from the game folder. The copies can coexist. Each launch
 
 The adventure map expands at the original pixel scale. The right-hand controls and their click targets move together. Fixed pictures, menus, towns and battles use the original layout centered on the wider screen. Text may look small on a high-density monitor. A 1280-wide build under 1024 pixels tall disables the conflicting stock 1280×1024 entry because several game windows only check the width.
 
-Pick a size that your desktop and DirectDraw driver support. The game can force fullscreen when a window would not fit. The campaign editor is unchanged.
+Pick a size that your desktop and DirectDraw driver support. If DirectDraw or its first drawing surface is unavailable, the mod exits during startup. Try a smaller size and check the GOG display setup. The game can force fullscreen when a window would not fit. The campaign editor is unchanged.
 
 ## DLL and standalone builds
 
