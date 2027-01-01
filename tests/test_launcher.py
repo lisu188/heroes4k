@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import launcher
 from heroes4k import resolution
@@ -15,6 +15,11 @@ from tools.package import ROOT, launcher_files, package
 
 
 class Launcher(unittest.TestCase):
+    def test_return_on_control_stops_before_window_default(self):
+        event = Mock()
+        self.assertEqual(launcher.Launcher.invoke_control(event), "break")
+        event.widget.invoke.assert_called_once_with()
+
     def test_select_size(self):
         for screen, expected in (
             ((1366, 768), "1366x768"),
@@ -61,18 +66,26 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(run.call_count, 1)
                 self.assertEqual(exe.read_bytes(), b"changed")
 
-    def test_standalone_launch_path(self):
+    def test_launch_variants(self):
         with tempfile.TemporaryDirectory() as tmp:
             game = Path(tmp).resolve()
             (game / "heroes4.exe").write_bytes(b"fixture")
-            exe = game / "Heroes4K-Standalone.exe"
-            size = (3840, 2160)
-            with patch.object(
-                launcher, "prepare", return_value={exe.name: b"test"}
-            ) as build, patch.object(launcher.subprocess, "Popen") as run:
-                self.assertEqual(launcher.process(game, size, "play", linked=False), exe.name)
-                build.assert_called_once_with(game, [size], linked=False)
-                run.assert_called_once_with([str(exe)], cwd=game)
+            for size, linked, legacy, name in (
+                ((3840, 2160), True, False, "Heroes4K.exe"),
+                ((3840, 2160), False, False, "Heroes4K-Standalone.exe"),
+                ((3840, 2160), True, True, "Heroes4K-DDraw4.exe"),
+                ((1920, 1080), False, True, "Heroes4K-1920x1080-DDraw4-Standalone.exe"),
+            ):
+                options = dict(linked=linked, directdraw4=legacy)
+                with self.subTest(name=name), patch.object(
+                    launcher, "prepare", return_value={name: b"test"}
+                ) as build, patch.object(launcher.subprocess, "Popen") as run:
+                    self.assertEqual(launcher.process(game, size, "build", **options), name)
+                    self.assertEqual(launcher.process(game, size, "verify", **options), name)
+                    run.assert_not_called()
+                    self.assertEqual(launcher.process(game, size, "play", **options), name)
+                    build.assert_called_with(game, [size], **options)
+                    run.assert_called_once_with([str(game / name)], cwd=game)
 
     def test_standalone_package_is_all_or_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
