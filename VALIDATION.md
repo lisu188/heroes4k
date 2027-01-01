@@ -96,6 +96,12 @@ The checker also samples each menu bevel separately. A twelve-pixel grid can mis
 
 The `prologue` check measures the expansion cinematic frame within the centered picture. In the first Windows run, the 1280×1024 frame matched 15,540 of 15,680 points at (0, 0) and none at (1280, 568). Winds of War reads its own `gs_Prologue_x` layouts from `x2.h4r`. The builder now moves the animation and voice-over rectangles together and extends the outer layer named `Top`. The original cinematic data stays in the game. Check the movie and subtitle placement visually as well.
 
+### Main menu background
+
+The menu at `0x76D9B0` clears the previous child windows and loads both a layout and a raw bitmap. The game created the picture and buttons without creating a window for the layout's `Background` layer. On a padded screen the call at `0x76DBD8` now attaches that layer to the same parent first. The picture keeps its original size and the buttons are still created last. No extra window is needed without padding.
+
+The display suite calls the real case-insensitive layer lookup and records both constructor calls. It checks creation order, arguments, stack balance and the original picture position in both builds. A missing layout, a missing layer, an unsuccessful allocation or a switch to an original resolution skips the extra window. For a live check, open Settings more than once, switch to a stock mode and back, and compare the picture, button input and all four bevels after each redraw.
+
 ## Observations
 
 ### Windows
