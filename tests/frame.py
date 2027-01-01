@@ -196,11 +196,27 @@ def measure_layout(pixels, size, skin, scene, encoded):
     return scores
 
 
+def check_regions(scores, minimum):
+    """Keep a missing narrow bevel from hiding in a high overall score."""
+    if not 0 <= minimum <= 100:
+        raise ValueError("The minimum percentage must be between 0 and 100")
+    if not scores or any(not total for _, total in scores.values()):
+        raise ValueError("Missing artwork samples")
+    failed = [
+        name for name, (matches, total) in scores.items() if 100 * matches < minimum * total
+    ]
+    if failed:
+        raise ValueError(f"Below {minimum}% in " + ", ".join(failed))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
     parser.add_argument("size")
     parser.add_argument("--stock", action="store_true", help="Check an original or fallback mode")
+    parser.add_argument(
+        "--min-percent", type=int, default=0, help="Require this percentage in each sampled region"
+    )
     parser.add_argument("scene", choices=["menu.main", "adventure", "town", "combat", "prologue"])
     parser.add_argument("capture", type=Path)
     args = parser.parse_args()
@@ -219,7 +235,9 @@ def main():
             with (data / "x2.h4r").open("rb") as source:
                 scores["menu picture"] = menu_picture(pixels, size, source)
         for label, (matched, total) in scores.items():
-            print(f"{label}  {matched}/{total} ({matched / total:.1%})")
+            if total:
+                print(f"{label}  {matched}/{total} ({matched / total:.1%})")
+        check_regions(scores, args.min_percent)
     except (argparse.ArgumentTypeError, OSError, ValueError) as error:
         parser.error(str(error))
 
