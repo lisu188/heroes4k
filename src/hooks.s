@@ -145,7 +145,7 @@ menu_picture:
     push 0x8d98a0               # game allocator
     push 0x58e950               # find a layer by name
     push 0xa54c28               # "background"
-    push dword ptr [ecx+0xd0]   # menu layout
+    push dword ptr [ecx+0xd4]   # layout used at 0x76dc96, after the reference
     push ecx
     call h4_menu_background
     add esp, 24
