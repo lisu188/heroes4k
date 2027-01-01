@@ -11,7 +11,7 @@ from pathlib import Path
 from h4k import hooks
 from h4k.modes import LAYOUTS, layout_for
 from h4k.patch import Image
-from .driver import driver_calls, rejected_mode
+from .driver import ActiveDisplay, driver_calls, rejected_mode
 from .x86 import asm, run
 
 # Buffers at 0x200000 and 0x210000 are empty scratch space in the test VM.
@@ -447,7 +447,7 @@ class Display(unittest.TestCase):
         small, medium, large = (800, 600), (1024, 768), (1280, 1024)
         all_slots = (0, 1, 2)
         # Control. The original proceeds with the rejected dimensions.
-        code, ranges, expected = rejected_mode(large, [(all_slots, None, [])])
+        code, ranges, expected = rejected_mode(large, [(all_slots, None, [])], original=True)
         self.assertEqual(run(stock, code, ranges), expected)
         cases = {
             (3840, 2160): [
@@ -456,9 +456,21 @@ class Display(unittest.TestCase):
                 ((0, 2), small, [small]),
                 ((2,), None, []),
                 (all_slots, None, [medium, small]),
+                (all_slots, None, [medium, small], ActiveDisplay(small, reuse=True)),
+                (all_slots, None, [medium, small], ActiveDisplay(medium, reuse=True, depth=15)),
+                (all_slots, None, [medium, small], ActiveDisplay((1024, 600))),
+                ((0, 2), None, [small], ActiveDisplay(medium)),
+                (all_slots, None, [medium, small], ActiveDisplay(small, flags=6)),
+                (all_slots, None, [medium, small], ActiveDisplay(small, format_size=0)),
+                (all_slots, None, [medium, small], ActiveDisplay(small, rgb=0)),
+                (all_slots, None, [medium, small], ActiveDisplay(small, depth=32)),
             ],
             (1366, 768): [(all_slots, large, [large]), ((0, 1), small, [small])],
-            (1280, 720): [(all_slots, medium, [medium])],  # slot 2 disabled
+            (1280, 720): [
+                (all_slots, medium, [medium]),
+                (all_slots, None, [medium], ActiveDisplay(large)),  # disabled original slot
+                (all_slots, None, [medium], ActiveDisplay((0, 0))),
+            ],
         }
         for size, trials in cases.items():
             code, ranges, expected = rejected_mode(size, trials)
