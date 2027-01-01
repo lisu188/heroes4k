@@ -50,6 +50,17 @@ struct SurfaceMethods {
 struct Surface {
     const SurfaceMethods *methods;
 };
+
+// The game's case-insensitive layer lookup reads the string pointer at
+// offset four. It borrows the key only for the duration of the search.
+struct LayerKey {
+    unsigned reserved;
+    const char *text;
+};
+using FindLayer = void *(__attribute__((thiscall)) *)(void *, const LayerKey *);
+using Allocate = void *(*)(unsigned);
+using LayerWindow = void *(__attribute__((thiscall)) *)(void *, void *, int, int, void *, int);
+static_assert(__builtin_offsetof(LayerKey, text) == 4);
 static_assert(__builtin_offsetof(Interface, create_clipper) == 0x10);
 static_assert(__builtin_offsetof(Interface, set_mode) == 0x54);
 static_assert(sizeof(Mode) == 6);
@@ -116,6 +127,21 @@ extern "C" unsigned long long h4_center(const int *screen, const int *config) {
                                        {config[1], config[2]});
     return (static_cast<unsigned long long>(offset.y) << 32) |
            static_cast<unsigned>(offset.x);
+}
+
+// Attach the existing overlay layer before the menu picture. The parent
+// owns the new child, just as it owns the game's bitmap and button windows.
+extern "C" void h4_menu_background(void *parent, void *layout, const char *name,
+                                   FindLayer find, Allocate allocate, LayerWindow attach) {
+    if (!layout)
+        return;
+    const LayerKey key{0, name};
+    void *layer = find(layout, &key);
+    if (!layer)
+        return;
+    constexpr unsigned window_bytes = 0xc8;
+    if (void *window = allocate(window_bytes))
+        attach(window, layer, 0, 0, parent, 1);
 }
 
 // Saves contain the low byte or word of magnitude times direction.

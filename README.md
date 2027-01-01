@@ -44,6 +44,8 @@ Launch a copy directly from the game folder. The copies can coexist. Each launch
 
 The adventure map expands at the original pixel scale. The right-hand controls and their click targets move together. Fixed pictures, menus, towns and battles use the original layout centered on the wider screen. The runtime and builder use the same screen limits. Custom heights of 1000 through 1022 pixels now fit the middle slot’s four-digit resolution label. Text may look small on a high-density monitor. A 1280-wide build under 1024 pixels tall disables the conflicting stock 1280×1024 entry because several game windows only check the width.
 
+The expansion intro and its subtitles use the same centered layout. On larger screens the main menu draws a dark surround with a bronze edge behind the picture. Upgrading from a copy with black menu margins requires the updated DLL or standalone executable. Rebuild the matching archives as well for the intro change.
+
 Pick a size that your desktop and DirectDraw driver support. Windowed play needs at least 10 spare pixels across and 60 vertically. If either margin is smaller, the game forces fullscreen. A 1920×1080 desktop therefore needs fullscreen for the 1920×1080 build. The campaign editor is unchanged.
 
 If DirectDraw rejects the custom fullscreen size, Heroes4K tries the remaining 16-bit sizes reported by the driver, largest first. For example, the 4K copy may open at 1024×768 or 800×600. Check the selected size in Game Settings. The game window and controls follow the accepted size. If the driver rejects every option, the game can still be clipped. Try a smaller build and check the GOG display setup.

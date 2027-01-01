@@ -96,12 +96,14 @@ def mode_case(w, h, fullscreen, entry):
     setg bh
     movzx eax, bx
     call put
+    push 1
+    push 0x214000
     push 20
     push 10
     push 0
     call {entry('menu_picture')}
     {words(0x200000, 2)}
-    add esp, 12
+    add esp, 20
     push 20
     push 10
     push 0
@@ -126,6 +128,87 @@ def block(begin, end):
 
 
 class Display(unittest.TestCase):
+    def test_menu_background(self):
+        # Exercise the original case-insensitive layer lookup. Record the
+        # order, object and five arguments of both window constructors.
+        def constructor(address):
+            return asm(f"""
+                inc dword ptr [0x200000]
+                mov eax, [0x200000]
+                mov [{address}], eax
+                mov [{address + 4}], ecx
+                push esi
+                push edi
+                lea esi, [esp+12]
+                mov edi, {address + 8}
+                mov ecx, 5
+                rep movsd
+                pop edi
+                pop esi
+                mov eax, [{address + 4}]
+                ret 20
+            """)
+
+        ranges = [
+            *block(0x76DBCA, 0x76DBDD),
+            (0x58E950, 0x58EA2B),
+            (0x8E2FE0, 0x8E3033),
+            (0x8E30AB, 0x8E30B0),
+            (0xA54C28, 0xA54C33),
+            (0x220000, b"Background\0Missing\0"),
+            (0x8D98A0, asm("mov eax, [esp+4]\nmov [0x200004], eax\nmov eax, [0x210800]\nret")),
+            (0x597E50, constructor(0x200008)),
+            (0x599EA0, constructor(0x200024)),
+        ]
+        code = """
+            mov dword ptr [0x211008], 0x212000
+            mov dword ptr [0x21100c], 0x21200c
+            mov dword ptr [0x212008], 0x213000
+        """
+        expected = []
+        for padded, layout, name, allocation in [
+            (True, 0x211000, 0x220000, 0x214000),
+            (True, 0x211000, 0x22000B, 0x214000),
+            (True, 0x211000, 0x220000, 0),
+            (True, 0, 0x220000, 0x214000),
+            (False, 0x211000, 0x220000, 0x214000),
+        ]:
+            w, h = (3840, 2160) if padded else (1024, 768)
+            code += f"""
+                xor eax, eax
+                mov edi, 0x200000
+                mov ecx, 16
+                rep stosd
+                mov dword ptr [0xad2508], {w}
+                mov dword ptr [0xad250c], {h}
+                mov dword ptr [0x2100d0], {layout}
+                mov dword ptr [0x213008], {name}
+                mov dword ptr [0x210800], {allocation}
+                mov esi, 0x210000
+                xor ebp, ebp
+                xor ebx, ebx
+                mov eax, 0x215000
+                mov edi, esp
+                call 0x76dbca
+                sub edi, esp
+                mov eax, edi
+                call put
+                {words(0x200000, 16)}
+            """
+            found = padded and layout and name == 0x220000
+            attached = bool(found and allocation)
+            order = 2 if attached else 1
+            expected += [0, order, 0xC8 if found else 0]
+            expected += [1, allocation, 0x213000, 0, 0, 0x210000, 1] if attached else [0] * 7
+            dx, dy = (1280, 568) if padded else (0, 0)
+            expected += [order, 0x215000, 0x2100C8, dx, dy, 0x210000, 1]
+        stock = (GAME / "heroes4.exe").read_bytes()
+        for linked in (True, False):
+            with self.subTest(linked=linked):
+                image = Image(stock, linked=linked)
+                image.display(3840, 2160)
+                self.assertEqual(run(image.finish(), code, ranges), expected)
+
     def test_directdraw4(self):
         # Exercise the actual four-argument caller. Stand in for the Windows
         # factory, QueryInterface and Release. The fake query deliberately

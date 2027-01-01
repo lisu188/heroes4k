@@ -135,6 +135,22 @@ menu_picture:
     call center
     add [esp+8], eax
     add [esp+12], edx
+    or eax, edx
+    jz 1f
+    # The original menu only creates its raw picture and buttons. Put the
+    # layout's full-size Background behind them on a padded screen.
+    push ecx
+    mov ecx, [esp+4+16]         # parent window
+    push 0x597e50               # construct a bitmap layer window
+    push 0x8d98a0               # game allocator
+    push 0x58e950               # find a layer by name
+    push 0xa54c28               # "background"
+    push dword ptr [ecx+0xd0]   # menu layout
+    push ecx
+    call h4_menu_background
+    add esp, 24
+    pop ecx
+1:
     game jmp, 0x599ea0
 
 town_picture:
