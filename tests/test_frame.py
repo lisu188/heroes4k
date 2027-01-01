@@ -10,6 +10,7 @@ from h4k.modes import Layout
 from h4k.resources import archive
 from h4k.screens import reshape, surround
 from .frame import (
+    check_regions,
     count_matches,
     frame_size,
     measure,
@@ -23,6 +24,25 @@ from .test_layouts import sample
 
 
 class Frame(unittest.TestCase):
+    def test_require_each_region(self):
+        scores = {"menu picture": (10000, 10000), "left bevel": (0, 258), "right bevel": (9, 10)}
+        check_regions(scores, 0)
+        with self.assertRaisesRegex(ValueError, "Below 90% in left bevel$"):
+            check_regions(scores, 90)
+        scores["left bevel"] = (258, 258)
+        check_regions(scores, 90)
+        with self.assertRaisesRegex(ValueError, "right bevel"):
+            check_regions(scores, 91)
+        # A rounded 90.0% on screen is still less than 90% here.
+        with self.assertRaisesRegex(ValueError, "picture"):
+            check_regions({"picture": (8999, 10000)}, 90)
+        for invalid in (-1, 101):
+            with self.assertRaises(ValueError):
+                check_regions(scores, invalid)
+        for empty in ({}, {"bevel": (0, 0)}):
+            with self.assertRaises(ValueError):
+                check_regions(empty, 0)
+
     def test_exact_capture(self):
         pixel = b"\n\x08\xa1"
         image = b"P6\n1 1\n255\n" + pixel

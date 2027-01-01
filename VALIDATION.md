@@ -88,6 +88,10 @@ For an original or fallback mode use `--stock` with the actual screen size of 80
 python3 -B -m tests.frame --stock "$game" 1024x768 menu.main /private/fallback.ppm
 ```
 
+By default the checker prints the match counts, including zero scores on blank frames. For a stable menu with the pointer clear of the buttons, add `--min-percent 80` to require at least 80% in **each** sampled region. The command then exits with an error and names every failing region. The comparison uses the unrounded counts. A good picture cannot mask a missing five-pixel border. Choose a threshold that allows for any animation or controls covering the artwork.
+
+On the first 4K Windows captures, that threshold caught all four missing bevels and the black outer frame. It also rejected the misplaced expansion movie. The same check passed on the adventure map, where the lowest score was 15,907 of 19,678 samples on the right panel.
+
 The other scene names are `town` and `combat`. The check rejects truncated frames, extra data and different dimensions. It samples opaque pixels from the installed layer positions, skips black and near-black entries and allows up to eight levels of variation in each color channel for 16-bit display conversion. The output contains only regional counts. The program writes no capture or game data.
 
 Interpret the numbers by region. For example, the menu frame alone can also match a different fixed screen. Check the five buttons separately. The game draws the main menu picture in a separate call. The verifier checks the original bitmap in `Data/x2.h4r` by hash and samples the left three quarters of its centered position, clear of the buttons. A hovered button, open dialog, moving icon or army can cover part of the underlying layer. The measurements complement checks of the map content, driver mode, cursor and input. No percentage alone establishes playability.
