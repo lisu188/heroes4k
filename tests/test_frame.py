@@ -5,10 +5,10 @@ import io
 import struct
 import unittest
 
-from h4k.layers import encode_layout
+from h4k.layers import decode_layout, encode_layout
 from h4k.modes import Layout
 from h4k.resources import archive
-from h4k.screens import surround
+from h4k.screens import reshape, surround
 from .frame import (
     count_matches,
     frame_size,
@@ -117,3 +117,27 @@ class Frame(unittest.TestCase):
         self.assertEqual(count_matches(bytes(3) + frame[:-3], size, points), (0, 2))
         with self.assertRaises(ValueError):
             list(picture_samples(raw[:-1], skin, size))
+
+    def test_expansion_frame(self):
+        size = 1280, 720
+        key = "layers.dialog.win_lose.gs_Prologue_x800.h4d"
+        layers = [
+            sample("Animation", (81, 23, 721, 503)),
+            sample("Top", (0, 0, 800, 600)),
+            sample("Voice_Over", (23, 528, 768, 589)),
+        ]
+        encoded = reshape(key, encode_layout(layers), *size)
+        movie, frame_layer, subtitles = decode_layout(encoded)
+        self.assertEqual(movie.box, (321, 83, 961, 563))
+        self.assertEqual(frame_layer.box, (0, 0, *size))
+        self.assertEqual(subtitles.box, (263, 588, 1008, 649))
+        data = archive({key: encoded})
+        # A bright matte cannot count toward the central movie frame.
+        frame = bytearray([255]) * (3 * 1280 * 720)
+        for y in range(60, 660):
+            pos = (1280 * y + 240) * 3
+            frame[pos : pos + 800 * 3] = bytes(800 * 3)
+        score = measure(frame, size, io.BytesIO(data), "prologue")
+        self.assertEqual(score, {"expansion movie frame": (0, 7500)})
+        score = measure(bytes([255]) * len(frame), size, io.BytesIO(data), "prologue")
+        self.assertEqual(score, {"expansion movie frame": (7500, 7500)})

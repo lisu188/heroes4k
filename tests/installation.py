@@ -140,6 +140,8 @@ class GameFiles(unittest.TestCase):
                 offset_y = dy if base.slot == 0 and left < 499 + dx else dy // 2
             else:
                 background = "Bottom" if "win_lose" in key else "Background"
+                if "gs_Prologue" in key:
+                    background = "Top"
                 if after.name == background and (dx or dy):
                     self.assertEqual(after.box, (0, 0, w, h))
                     self.compare_picture(before, after, dx // 2, dy // 2)
@@ -153,7 +155,7 @@ class GameFiles(unittest.TestCase):
         for _, width, height in LAYOUTS:
             size = width, height
             blank = bytes(width * height * 3)
-            for scene in ("menu.main", "adventure", "town", "combat"):
+            for scene in ("menu.main", "adventure", "town", "combat", "prologue"):
                 with self.subTest(resolution=size, scene=scene):
                     scores = measure_stock(blank, size, self.source, scene)
                     if scene == "menu.main":
@@ -196,7 +198,7 @@ class GameFiles(unittest.TestCase):
                 src = io.BytesIO(result["Data/" + stem(size) + ".h4r"])
                 index = directory(src)
                 layouts = {k for k in self.source if base.matches(k)}
-                self.assertEqual(len(layouts), 6 if base == LAYOUTS[0] else 7)
+                self.assertEqual(len(layouts), 7 if base == LAYOUTS[0] else 8)
                 self.assertEqual(set(index), layouts | self.help.keys())
                 for key in layouts:
                     self.verify_layout(key, decode_layout(member(src, index, key)), base, *size)

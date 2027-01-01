@@ -10,7 +10,7 @@ class Layout(NamedTuple):
 
     def matches(self, name):
         key = name.removesuffix(".h4d")
-        return key.endswith((f".{self.width:04}", f"_{self.width}"))
+        return key.endswith((f".{self.width:04}", f"_{self.width}", f"_x{self.width}"))
 
 
 LAYOUTS = (Layout(0, 800, 600), Layout(1, 1024, 768), Layout(2, 1280, 1024))

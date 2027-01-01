@@ -8,7 +8,7 @@ from h4k.layers import decode_layout
 from h4k.modes import LAYOUTS, layout_for
 from h4k.patch import verify
 from h4k.resources import directory, member
-from h4k.screens import originals
+from h4k.screens import EXPANSION_PROLOGUES, originals
 from heroes4k import resolution, stem
 
 PICTURES = {
@@ -122,10 +122,16 @@ def menu_picture(pixels, size, source):
     return count_matches(pixels, size, picture_samples(raw, skin, size))
 
 
+def layout_key(scene, skin):
+    if scene == "prologue":
+        return "layers." + EXPANSION_PROLOGUES[skin.width] + ".h4d"
+    return f"layers.{scene}.{skin.width:04}.h4d"
+
+
 def measure(pixels, size, source, scene):
     """Measure a custom screen using its generated Heroes4K archive."""
     skin = layout_for(*size)
-    key = f"layers.{scene}.{skin.width:04}.h4d"
+    key = layout_key(scene, skin)
     return measure_layout(pixels, size, skin, scene, member(source, directory(source), key))
 
 
@@ -134,7 +140,7 @@ def measure_stock(pixels, size, source, scene):
     skin = next((s for s in LAYOUTS if (s.width, s.height) == size), None)
     if skin is None:
         raise ValueError("Expected an original game resolution")
-    key = f"layers.{scene}.{skin.width:04}.h4d"
+    key = layout_key(scene, skin)
     return measure_layout(pixels, size, skin, scene, source[key])
 
 
@@ -163,6 +169,9 @@ def measure_layout(pixels, size, skin, scene, encoded):
                 for p in samples(layer, 12)
                 if p[0] < dx or p[0] >= w - dx or p[1] < dy or p[1] >= h - dy
             )
+        elif scene == "prologue" and name == "top":
+            name = "expansion movie frame"
+            points = samples(layer, 8, columns=range(dx, w - dx, 8), lines=range(dy, h - dy, 8))
         elif scene == "town" and name == "background":
             name = "town panel"
             points = (
@@ -192,7 +201,7 @@ def main():
     parser.add_argument("game", type=Path)
     parser.add_argument("size")
     parser.add_argument("--stock", action="store_true", help="Check an original or fallback mode")
-    parser.add_argument("scene", choices=["menu.main", "adventure", "town", "combat"])
+    parser.add_argument("scene", choices=["menu.main", "adventure", "town", "combat", "prologue"])
     parser.add_argument("capture", type=Path)
     args = parser.parse_args()
     try:
