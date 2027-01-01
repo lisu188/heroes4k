@@ -56,15 +56,15 @@ def find_game():
     return next((p for p in places if (p / "heroes4.exe").is_file()), base)
 
 
-def process(folder, size, action, *, linked=True):
+def process(folder, size, action, *, linked=True, directdraw4=False):
     if not folder:
         raise ValueError("Choose the game folder containing heroes4.exe.")
     root = Path(folder).resolve(strict=True)
     if not (root / "heroes4.exe").is_file():
         raise ValueError("Choose the game folder containing heroes4.exe.")
-    files = prepare(root, [size], linked=linked)
+    files = prepare(root, [size], linked=linked, directdraw4=directdraw4)
     install(root, files, check=(action == "verify"))
-    name = stem(size, linked) + ".exe"
+    name = stem(size, linked, directdraw4) + ".exe"
     if action == "play":
         subprocess.Popen([str(root / name)], cwd=root)
     return name
@@ -191,21 +191,30 @@ class Launcher:
             bg=INK,
             fg=MUTED,
         ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(7, 0))
+        options = tk.Frame(area, bg=INK)
+        options.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+
+        def checkbox(text, variable):
+            return tk.Checkbutton(
+                options,
+                variable=variable,
+                text=text,
+                font=(family, 10),
+                bg=INK,
+                fg=PALE,
+                activebackground=INK,
+                activeforeground=GOLD,
+                selectcolor=PANEL,
+                disabledforeground=MUTED,
+                highlightthickness=0,
+            )
+
         self.linked = tk.BooleanVar(window, value=True)
-        use_dll = tk.Checkbutton(
-            area,
-            variable=self.linked,
-            text="Load Heroes4K.dll at startup",
-            font=(family, 10),
-            bg=INK,
-            fg=PALE,
-            activebackground=INK,
-            activeforeground=GOLD,
-            selectcolor=PANEL,
-            disabledforeground=MUTED,
-            highlightthickness=0,
-        )
-        use_dll.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.directdraw4 = tk.BooleanVar(window, value=False)
+        use_dll = checkbox("Load Heroes4K.dll at startup", self.linked)
+        legacy = checkbox("Use DirectDraw 4 (legacy)", self.directdraw4)
+        use_dll.pack(side="left", padx=(0, 12))
+        legacy.pack(side="right")
         self.status = tk.Label(
             area,
             bg=INK,
@@ -225,11 +234,14 @@ class Launcher:
         primary.grid(row=9, column=0, sticky="ew", padx=(0, 8))
         verify = button("Verify", lambda: self.start("verify"))
         verify.grid(row=9, column=1, sticky="ew")
-        self.controls = (self.path, browse, self.mode, native, use_dll, primary, verify)
+        self.controls = (self.path, browse, self.mode, native, use_dll, legacy, primary, verify)
         if self.default == "play":
             build = button("Build without launching", lambda: self.start("build"))
             build.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(8, 0))
             self.controls += (build,)
+        for control in self.controls:
+            if isinstance(control, (tk.Button, tk.Checkbutton)):
+                control.bind("<Return>", self.invoke_control)
         window.update_idletasks()
         x, y = [
             (max(0, d - s) // 2)
@@ -241,6 +253,12 @@ class Launcher:
         self.path.delete(0, "end")
         self.path.insert(0, text)
         self.path.xview_moveto(1)
+
+    @staticmethod
+    def invoke_control(event):
+        # Enter on a focused option or Verify must not also start the game.
+        event.widget.invoke()
+        return "break"
 
     def browse(self):
         from tkinter.filedialog import askdirectory
@@ -279,10 +297,11 @@ class Launcher:
             control.configure(state="disabled")
 
         linked = self.linked.get()
+        directdraw4 = self.directdraw4.get()
 
         def worker():
             try:
-                name = process(folder, size, action, linked=linked)
+                name = process(folder, size, action, linked=linked, directdraw4=directdraw4)
                 message = {"play": "Started", "verify": "Verified", "build": "Ready"}[action]
                 self.result.put((True, f"{message} {name}"))
             except Exception as error:
