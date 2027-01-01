@@ -11,6 +11,7 @@ from pathlib import Path
 from h4k import hooks
 from h4k.modes import LAYOUTS, layout_for
 from h4k.patch import Image
+from .driver import driver_calls
 from .x86 import asm, run
 
 # Buffers at 0x200000 and 0x210000 are empty scratch space in the test VM.
@@ -333,6 +334,28 @@ class Display(unittest.TestCase):
                 patched = Image(stock, linked=linked)
                 patched.display(3840, 2160)
                 self.assertEqual(run(patched.finish(), code, ranges), [-1, 0, 0, 16] * 3)
+
+    def test_driver_calls(self):
+        stock = (GAME / "heroes4.exe").read_bytes()
+        for _, width, height in LAYOUTS:
+            with self.subTest(stock=(width, height)):
+                code, ranges, expected = driver_calls(width, height)
+                self.assertEqual(run(stock, code, ranges), expected)
+        for size in (
+            (1280, 720),
+            (1366, 768),
+            (1920, 1080),
+            (2560, 1440),
+            (3840, 720),
+            (1280, 2160),
+            (3840, 2160),
+        ):
+            code, ranges, expected = driver_calls(*size)
+            for linked in (True, False):
+                with self.subTest(resolution=size, linked=linked):
+                    patched = Image(stock, linked=linked)
+                    patched.display(*size)
+                    self.assertEqual(run(patched.finish(), code, ranges), expected)
 
     def test_change_modes(self):
         self.check_modes(True)
