@@ -87,7 +87,9 @@ The local overlay also corrects the Ankh of Life bonus, Grandmaster Melee defens
 
 ## Validation and references
 
-See [validation](VALIDATION.md) for executable tests, assumptions and remaining play checks. An optional [frame check](VALIDATION.md#compare-a-private-frame) compares the main menu picture, buttons, adventure borders, town and combat panels against local artwork without uploading the capture. Use the actual display size and add `--stock` after a fallback to an original resolution. This is an experimental mod. An earlier standalone build created a 3840×2160 window on Windows 11. Gameplay with the GOG display wrapper still needs verification.
+The DLL build with `--directdraw4` reached the 3840×2160 fullscreen menu, adventure map, Kingdom Overview, town, recruitment and combat on Windows 98 SE under QEMU. The test also saved and reloaded a scenario. Gameplay with the GOG display wrapper on modern Windows still needs verification.
+
+See [validation](VALIDATION.md) for tests and limitations. The optional [frame check](VALIDATION.md#compare-a-private-frame) compares the menu picture, borders, buttons and game panels against local artwork without uploading the capture. Use the actual display size and add `--stock` after a fallback to an original resolution.
 
 The DLL and standalone build use [Clash4K’s C++ geometry](src/shared/ORIGIN.md) for mode validation and centering. The builder includes its [MIT notice](src/shared/LICENSE) in `Heroes4K-LICENSE.txt`. Builds use the local source copy.
 

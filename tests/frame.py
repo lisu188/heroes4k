@@ -43,19 +43,44 @@ def read_ppm(stream, size):
     return data
 
 
-def samples(layer, stride):
+def samples(layer, stride, *, columns=None, lines=None):
     """Use opaque, non-black samples to avoid matching blank margins."""
     colors = [(r, g, b) for b, g, r in struct.iter_unpack("BBB", layer.palette)]
-    x0, y0, _, _ = layer.box
+    x0, y0, _, bottom = layer.box
+    if lines is None:
+        lines = range(y0, bottom, stride)
     for y, (left, row, alpha) in enumerate(layer.rows()):
-        if y % stride:
+        if y0 + y not in lines:
             continue
-        for i in range(0, len(row), stride):
+        start = x0 + left
+        indices = range(0, len(row), stride)
+        if columns is not None:
+            indices = (x - start for x in columns if start <= x < start + len(row))
+        for i in indices:
             if not row[i] or (alpha is not None and alpha[i] != 15):
                 continue
             rgb = colors[row[i]]
             if max(rgb) > 18:
-                yield x0 + left + i, y0 + y, rgb
+                yield start + i, y0 + y, rgb
+
+
+def bevels(layer, size, dx, dy):
+    """Sample each narrow trim directly, even when it falls between grid points."""
+    w, h = size
+    for side, sign, edge, margin in (
+        ("left", -1, dx, dx),
+        ("right", 1, w - dx - 1, dx),
+        ("top", -1, dy, dy),
+        ("bottom", 1, h - dy - 1, dy),
+    ):
+        if not margin:
+            continue
+        band = tuple(edge + sign * i for i in range(1, min(margin, 5) + 1))
+        if side in ("left", "right"):
+            points = samples(layer, 12, columns=band, lines=range(dy, h - dy, 12))
+        else:
+            points = samples(layer, 12, columns=range(dx, w - dx, 12), lines=band)
+        yield side + " bevel", points
 
 
 def count_matches(pixels, size, points):
@@ -128,6 +153,10 @@ def measure_layout(pixels, size, skin, scene, encoded):
         elif scene == "menu.main" and name.endswith("_released"):
             points = samples(layer, 5)
         elif scene == "menu.main" and name == "background":
+            for side, trim in bevels(layer, size, dx, dy):
+                matched, total = count_matches(pixels, size, trim)
+                if total:
+                    scores[side] = (matched, total)
             name = "outer frame"
             points = (
                 p
