@@ -6,9 +6,16 @@ from pathlib import Path
 
 from h4k.layers import decode_layout
 from h4k.modes import LAYOUTS, layout_for
+from h4k.patch import verify
 from h4k.resources import directory, member
 from h4k.screens import originals
 from heroes4k import resolution, stem
+
+PICTURES = {
+    800: "4437f0912e77019b712400def60cd907c8af61fd510c6d4d8e1b31c2c4f8e504",
+    1024: "5b0a783975842ac98c0bbeec007867664c1520605e053aeaeacbbac313cf57dd",
+    1280: "ad03bbe2625bf4f7fd334c56085869d695cf433514a70faea016a78324e25965",
+}
 
 
 def frame_size(value, stock):
@@ -63,6 +70,31 @@ def count_matches(pixels, size, points):
         if all(abs(pixels[pos + i] - channel) <= 8 for i, channel in enumerate(color)):
             matched += 1
     return matched, total
+
+
+def picture_samples(raw, skin, size, stride=9):
+    """The main picture is an independent, top-down BGR bitmap in x2.h4r."""
+    w, h = skin.width, skin.height
+    expected = 3 * w * h
+    if len(raw) != expected + 16 or struct.unpack_from("<4I", raw) != (1, h, w, expected):
+        raise ValueError("Unexpected main menu picture")
+    dx, dy = (size[0] - w) // 2, (size[1] - h) // 2
+    # The five animated menu buttons occupy the rightmost quarter.
+    for y in range(0, h, stride):
+        for x in range(0, 3 * w // 4, stride):
+            b, g, r = struct.unpack_from("BBB", raw, 16 + (y * w + x) * 3)
+            if max(r, g, b) > 18:
+                yield x + dx, y + dy, (r, g, b)
+
+
+def menu_picture(pixels, size, source):
+    skin = next((s for s in LAYOUTS if (s.width, s.height) == size), None)
+    if skin is None:
+        skin = layout_for(*size)
+    key = f"bitmap_raw.menu.main.{skin.width:04}.h4d"
+    raw = member(source, directory(source), key)
+    verify(raw, PICTURES[skin.width], key)
+    return count_matches(pixels, size, picture_samples(raw, skin, size))
 
 
 def measure(pixels, size, source, scene):
@@ -145,6 +177,9 @@ def main():
         else:
             with (data / (stem(size) + ".h4r")).open("rb") as source:
                 scores = measure(pixels, size, source, args.scene)
+        if args.scene == "menu.main":
+            with (data / "x2.h4r").open("rb") as source:
+                scores["menu picture"] = menu_picture(pixels, size, source)
         for label, (matched, total) in scores.items():
             print(f"{label}  {matched}/{total} ({matched / total:.1%})")
     except (argparse.ArgumentTypeError, OSError, ValueError) as error:

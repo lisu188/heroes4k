@@ -23,7 +23,7 @@ from h4k.patch import (
 from h4k.resources import HELP, corrected_readme, decode_table, directory, help_resources, member
 from h4k.screens import originals
 from heroes4k import build, stem
-from .frame import measure_stock
+from .frame import measure_stock, menu_picture
 from .linkage import game_sections
 
 
@@ -156,6 +156,9 @@ class GameFiles(unittest.TestCase):
             for scene in ("menu.main", "adventure", "town", "combat"):
                 with self.subTest(resolution=size, scene=scene):
                     scores = measure_stock(blank, size, self.source, scene)
+                    if scene == "menu.main":
+                        with (GAME / "Data" / "x2.h4r").open("rb") as source:
+                            scores["menu picture"] = menu_picture(blank, size, source)
                     self.assertTrue(scores)
                     for matched, total in scores.values():
                         self.assertGreater(total, 0)
