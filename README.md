@@ -71,7 +71,7 @@ The standard build uses DirectDraw 7, as the GOG game does. On systems without [
 * Start `heroes4.exe` to play the original. The mod uses `h4ksv` for saves and `Data/h4k_scores.dat` for scores. Other preferences, including fullscreen, are shared. Back up saves before experimenting. Already-applied map actions and previously credited income cannot be reconstructed.
 * To uninstall, remove only the generated executables, matching `Data/Heroes4K*.h4r` files, `Heroes4K-Readme.txt` and `Heroes4K-LICENSE.txt`. Remove `Heroes4K.dll` when no linked copies remain. If installed, the `Heroes4K.cmd` and `Heroes4K.pyzw` pair can also be removed. Preserve the save folder and scores.
 
-The supported build is English GOG Complete, Winds of War 3.0WoW, GOG build `57915408093044786`. Its `heroes4.exe` SHA-256 is `b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87`. The builder also checks `Readme.txt`, `Data/text.h4r` and the specific screen resources it reads from `heroes4.h4r` and `updates.h4r`. Other languages, combined mods and mixed-version multiplayer are untested.
+The supported build is English GOG Complete, Winds of War 3.0WoW, GOG build `57915408093044786`. Its `heroes4.exe` SHA-256 is `b7c2f6caeeba640b1c5f1d812b172938bb4dd4ec62e34ec93ad827bd1ffaec87`. The builder also checks `Readme.txt`, `Data/text.h4r` and the specific screen resources it reads from `heroes4.h4r`, `updates.h4r` and `x2.h4r`. Other languages, combined mods and mixed-version multiplayer are untested.
 
 ## Fixes
 

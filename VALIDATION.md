@@ -77,9 +77,10 @@ The optional verifier takes a full, unscaled QEMU P6 PPM capture from a private 
 ```bash
 python3 -B -m tests.frame "$game" 3840x2160 menu.main /private/menu.ppm
 python3 -B -m tests.frame "$game" 3840x2160 adventure /private/map.ppm
+python3 -B -m tests.frame "$game" 3840x2160 prologue /private/intro.ppm
 ```
 
-For an original or fallback mode use `--stock` with the actual screen size of 800×600, 1024×768 or 1280×1024. This reads the original verified layouts from the local game archives. The installation tests check that all twelve combinations of stock size and scene have measurable artwork and give zero matches on blank frames.
+For an original or fallback mode use `--stock` with the actual screen size of 800×600, 1024×768 or 1280×1024. This reads the original verified layouts from the local game archives. The installation tests check that all fifteen combinations of stock size and scene have measurable artwork and give zero matches on blank frames.
 
 ```bash
 python3 -B -m tests.frame --stock "$game" 1024x768 menu.main /private/fallback.ppm
@@ -93,6 +94,8 @@ The local calibration used sparse synthetic frames populated only at the referen
 
 The checker also samples each menu bevel separately. A twelve-pixel grid can miss the five-pixel trim altogether. On a 4K frame the new checks cover 258 bright points on each vertical edge and 321 on each horizontal edge. A missing margin has no bevel to measure. The tests include horizontal padding alone, vertical padding alone and one-pixel margins.
 
+The `prologue` check measures the expansion cinematic frame within the centered picture. In the first Windows run, the 1280×1024 frame matched 15,540 of 15,680 points at (0, 0) and none at (1280, 568). Winds of War reads its own `gs_Prologue_x` layouts from `x2.h4r`. The builder now moves the animation and voice-over rectangles together and extends the outer layer named `Top`. The original cinematic data stays in the game. Check the movie and subtitle placement visually as well.
+
 ## Observations
 
 ### Windows
@@ -104,6 +107,18 @@ The first fullscreen run used the DLL from `94d6495` and the frame checker from 
 * Two visual defects remained in this build. The expansion cinematic was in the upper left. Both the stable menu and its redraw after settings had black margins, with 0 of 48,398 outer frame samples matched. Checking the first capture again found 0 of 1,158 bevel samples.
 * Normal mouse input started **Head of the Dragon**. All top, left and bottom border samples matched, as did 80.84% on the right, which also contains active controls. The sidebar opened Kingdom Overview with 750 gold per day. The town thumbnail opened Belg. Clicking its building showed 19 Berserkers in recruitment. Closing both panels returned to the map.
 * After a manual save, clicking a distant spot on the minimap moved the view into the fog of war. Loading the selected save brought back the town and the hero. Clicking the Centaurs plotted a route, and a second click sent the hero into combat. The battlefield was centered, a manual move changed the hero's position and the crossed swords enabled automatic combat.
+* The battle ended in victory. The adventure screen reappeared. The sidebar opened Game Settings before and after the switch to 1024×768. It showed 1024×768 selected, with the 3840×2160 option still available. Selecting it brought back the full 4K map and working Quit control. After normal Windows shutdown, the private disk contained one 98,058-byte save in `h4ksv` and none in `games`.
+
+The [Windows observer from Pharaoh HD](https://github.com/lisu188/pharaoh-hd/tree/66ebc295faa24bcffe135db43d3a49b8f05b496e/tests/windows) reported 85 modes. Its executable had SHA-256 `fc8a1620d8cf23805080c1b456b6d0eed870257781447ced14af85ae5ffb94ad`. The table lists samples after the client finished resizing. Times are guest ticks in the log. They do not measure performance.
+
+| Guest ms | Screen at 16 bits | Foreground client | Confirmed content |
+|---|---|---|---|
+| 126001 | 3840×2160 | 3840×2160 | Game started, menu and scenario reached |
+| 711132 | 1024×768 | 1024×768 | Post-battle town and hero on the adventure map |
+| 730542 | 3840×2160 | 3840×2160 | Adventure borders and sidebar controls restored |
+| 771232 | 800×600 | 800×600 | Windows desktop after quitting |
+
+During each mode change, the window briefly measured 19 pixels short. The first matching display sample could still show a blank transition. The content checks used later stable frames and mouse input.
 
 Before the DLL change, on Windows 11 with Python 3.13, the builder created and read back 1280×720, 1366×768, 1920×1080 and 3840×2160 copies in a separate directory. With the bundled GOG DirectDraw wrapper, the 4K game created a 3840×2160 client area on a private Windows desktop. That checks the size reported by Windows. The capture selected a helper window, so this run provides no visual or performance evidence.
 

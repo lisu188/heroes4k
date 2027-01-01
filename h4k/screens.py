@@ -6,6 +6,13 @@ from .panels import matte, sidebar
 from .patch import verify
 from .resources import directory, member
 
+# Preserve the actual spelling in x2.h4r, including the lowercase 800 name.
+EXPANSION_PROLOGUES = {
+    800: "dialog.win_lose.gs_Prologue_x800",
+    1024: "Dialog.win_lose.gs_Prologue_x1024",
+    1280: "Dialog.win_lose.gs_Prologue_x1280",
+}
+
 # Hash only the layouts used. Do not copy or unpack the large game archives.
 DIGESTS = {
     "adventure.0800": "4d00b61ba5f68ab93f058884b441e9ee58eca44a7d3f0604f9f4d4523e13c10f",
@@ -28,18 +35,30 @@ DIGESTS = {
     "dialog.win_lose.Logo_1280": "393fb9834acdcd9d42aefe3de23e6812a00c66daaccbb0af3825333ad0045aac",
     "dialog.win_lose.Prologue_1280": "8f50a8c29b9ae12494e40eb4028ccec0178308884061b3bd6b6539d6c1c4172a",
     "dialog.win_lose.Epilogue_1280": "95bfaa7cddf6377ae2b7be7ba54fbbb3c137d2896c67b8d7e9cbadb3a7d59552",
+    # The 800 frame in storm.h4r has an extra layer. Use the actual x2 version.
+    EXPANSION_PROLOGUES[800]: "1dc2150ef3024d1497cb5ff871ae8edc29b2863649cc17fa2f9a6a3b70233b31",
+    EXPANSION_PROLOGUES[1024]: "a0a35cbad694d7ead96de622b2783fd635cca1ab787853d550d0d560a523d670",
+    EXPANSION_PROLOGUES[1280]: "f5cd2241936f911ffcc7d8d47822856563bbaf4cc429986d57afd60737f1c1cc",
 }
+
+
+def source_archive(name):
+    if name.startswith("adventure."):
+        return "updates.h4r"
+    if name in EXPANSION_PROLOGUES.values():
+        return "x2.h4r"
+    return "heroes4.h4r"
 
 
 def originals(data_dir, needed=LAYOUTS):
     layouts = {}
-    for filename in ("heroes4.h4r", "updates.h4r"):
+    for filename in ("heroes4.h4r", "updates.h4r", "x2.h4r"):
         with (data_dir / filename).open("rb", buffering=512 * 1024) as src:
             index = directory(src)
             for name, digest in DIGESTS.items():
                 if not any(layout.matches(name) for layout in needed):
                     continue
-                if name.startswith("adventure.") != (filename == "updates.h4r"):
+                if source_archive(name) != filename:
                     continue
                 key = f"layers.{name}.h4d"
                 data = member(src, index, key)
@@ -157,7 +176,12 @@ def reshape(key, original, width, height):
     if key.startswith("layers.adventure."):
         adventure(layers, dx, dy, layout.width)
     else:
-        background = "Bottom" if key.startswith("layers.dialog.win_lose.") else "Background"
+        if ".gs_Prologue_x" in key:
+            background = "Top"
+        elif key.startswith("layers.dialog.win_lose."):
+            background = "Bottom"
+        else:
+            background = "Background"
         for layer in layers:
             layer.move(dx // 2, dy // 2)
             if layer.name == background:
