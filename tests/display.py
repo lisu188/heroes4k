@@ -11,7 +11,7 @@ from pathlib import Path
 from h4k import hooks
 from h4k.modes import LAYOUTS, layout_for
 from h4k.patch import Image
-from .driver import driver_calls
+from .driver import driver_calls, rejected_mode
 from .x86 import asm, run
 
 # Buffers at 0x200000 and 0x210000 are empty scratch space in the test VM.
@@ -19,8 +19,10 @@ from .x86 import asm, run
 set_mode = """
     mov eax, [esp+4]
     mov [0x200000], eax
+    mov [0xad2508], eax
     mov eax, [esp+8]
     mov [0x200004], eax
+    mov [0xad250c], eax
     movzx eax, byte ptr [esp+16]
     mov [0x200008], eax
     ret
@@ -351,6 +353,32 @@ class Display(unittest.TestCase):
             (3840, 2160),
         ):
             code, ranges, expected = driver_calls(*size)
+            for linked in (True, False):
+                with self.subTest(resolution=size, linked=linked):
+                    patched = Image(stock, linked=linked)
+                    patched.display(*size)
+                    self.assertEqual(run(patched.finish(), code, ranges), expected)
+
+    def test_rejected_mode(self):
+        stock = (GAME / "heroes4.exe").read_bytes()
+        small, medium, large = (800, 600), (1024, 768), (1280, 1024)
+        all_slots = (0, 1, 2)
+        # Control. The original proceeds with the rejected dimensions.
+        code, ranges, expected = rejected_mode(large, [(all_slots, None, [])])
+        self.assertEqual(run(stock, code, ranges), expected)
+        cases = {
+            (3840, 2160): [
+                (all_slots, medium, [medium]),
+                (all_slots, small, [medium, small]),
+                ((0, 2), small, [small]),
+                ((2,), None, []),
+                (all_slots, None, [medium, small]),
+            ],
+            (1366, 768): [(all_slots, large, [large]), ((0, 1), small, [small])],
+            (1280, 720): [(all_slots, medium, [medium])],  # slot 2 disabled
+        }
+        for size, trials in cases.items():
+            code, ranges, expected = rejected_mode(size, trials)
             for linked in (True, False):
                 with self.subTest(resolution=size, linked=linked):
                     patched = Image(stock, linked=linked)

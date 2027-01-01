@@ -208,6 +208,40 @@ startup_display:
     game jmp, 0x8d281e
 1:  game jmp, 0x8d2954
 
+# After SetDisplayMode (including the game's 15-bit retry), both the
+# window and the new surfaces must use a size the driver accepted.
+# The windowed path arrives here after SetCooperativeLevel instead.
+.global display_surface, resize_client
+display_surface:
+    test eax, eax
+    jns 1f
+    cmp byte ptr [esp+4+0x40], 0
+    je 1f
+    cmp edi, [active_width]
+    jne 1f
+    push edi
+    push 0xa87760
+    push dword ptr [0xad2544]
+    call h4_fallback
+    add esp, 12
+    test eax, eax
+    jz 1f
+    movzx edi, word ptr [eax]
+    movzx ebp, word ptr [eax+2]
+    mov [0xad2508], edi
+    mov [0xad250c], ebp
+1:  game jmp, 0x8d2c20
+
+# The menu and adventure paths both rebuild a zero-origin rectangle
+# from their original selection after the display call returns.
+resize_client:
+    mov eax, [esp+4]
+    mov edx, [0xad2508]
+    mov [eax+8], edx
+    mov edx, [0xad250c]
+    mov [eax+12], edx
+    game jmp, 0x71eee0
+
 # Windowed surface setup is also called on display changes.
 .global window_clipper
 window_clipper:

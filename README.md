@@ -44,13 +44,21 @@ Launch a copy directly from the game folder. The copies can coexist. Each launch
 
 The adventure map expands at the original pixel scale. The right-hand controls and their click targets move together. Fixed pictures, menus, towns and battles use the original layout centered on the wider screen. The runtime and builder use the same screen limits. Custom heights of 1000 through 1022 pixels now fit the middle slot’s four-digit resolution label. Text may look small on a high-density monitor. A 1280-wide build under 1024 pixels tall disables the conflicting stock 1280×1024 entry because several game windows only check the width.
 
-Pick a size that your desktop and DirectDraw driver support. If DirectDraw initialization, access to the game window or creation of the first drawing surface fails, the mod exits during startup. When window clipping is unavailable, the game uses its existing path for drawing without a clipper. A failed pixel-format query no longer supplies stale color information. Try a smaller size and check the GOG display setup. Windowed play needs at least 10 spare pixels across and 60 vertically. If either margin is smaller, the game forces fullscreen. A 1920×1080 desktop therefore needs fullscreen for the 1920×1080 build. The campaign editor is unchanged.
+Pick a size that your desktop and DirectDraw driver support. Windowed play needs at least 10 spare pixels across and 60 vertically. If either margin is smaller, the game forces fullscreen. A 1920×1080 desktop therefore needs fullscreen for the 1920×1080 build. The campaign editor is unchanged.
+
+If DirectDraw rejects the custom fullscreen size, Heroes4K tries the remaining 16-bit sizes reported by the driver, largest first. For example, the 4K copy may open at 1024×768 or 800×600. Check the selected size in Game Settings. The game window and controls follow the accepted size. If the driver rejects every option, the game can still be clipped. Try a smaller build and check the GOG display setup.
+
+If DirectDraw initialization, access to the game window or creation of the first drawing surface fails, the mod exits during startup. When window clipping is unavailable, the game uses its existing path for drawing without a clipper. A failed pixel-format query no longer supplies stale color information.
 
 ## DLL and standalone builds
 
 The default game copies use [Windows load-time linking](https://learn.microsoft.com/en-us/windows/win32/dlls/using-load-time-dynamic-linking). The builder creates one shared, 32-bit **`Heroes4K.dll`** with the gameplay and display routines. Only the new game copies import it. Keep the DLL beside those executables. The original `heroes4.exe` stays unchanged, and the mod uses the existing DirectDraw driver. There is no separate injector or launcher process required during play.
 
 For a copy with the same code built in, clear **Load Heroes4K.dll at startup** in the launcher or add `--standalone` on the command line. This produces `Heroes4K-Standalone.exe` at 4K or, for example, `Heroes4K-1920x1080-Standalone.exe` at 1080p. Both variants of a size use the same local resource archive and save folder. Add `--standalone` to `--verify` to check that variant.
+
+### Upgrade or roll back
+
+Close the game and move the previous **generated** executables, DLL, launcher, readme, license and corresponding `Data/Heroes4K*.h4r` files together to a backup folder. Keep the original game files, personal modifications, saves and scores in place. Build all the sizes you use with one version of the builder, then repeat the command with `--verify`. The fullscreen fallback uses two new DLL exports. An older DLL with only 20 exports cannot start a copy that needs 22. To roll back, move the newer generated files aside and restore the complete previous set.
 
 ### Older DirectDraw drivers
 
