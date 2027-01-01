@@ -5,6 +5,7 @@
 namespace {
 struct Draw;
 struct Clipper;
+struct DisplayMode;
 using Result = int;
 using Create = Result(__attribute__((stdcall)) *)(void *, Draw **, void *);
 using Query = Result(__attribute__((stdcall)) *)(Draw *, const void *, void **);
@@ -15,7 +16,9 @@ struct Interface {
     RefCount add_ref, release;
     void *compact;
     Result (__attribute__((stdcall)) *create_clipper)(Draw *, unsigned, Clipper **, void *);
-    void *other[16];
+    void *before_get_mode[7];
+    Result (__attribute__((stdcall)) *get_mode)(Draw *, DisplayMode *);
+    void *before_set_mode[8];
     Result (__attribute__((stdcall)) *set_mode)(Draw *, unsigned, unsigned, unsigned,
                                                  unsigned, unsigned);
 };
@@ -42,6 +45,12 @@ struct Clipper {
 struct PixelFormat {
     unsigned size, flags, four_cc, bits, masks[4];
 };
+// The 32-bit DDSURFACEDESC2 used by DirectDraw 4 and 7.
+struct DisplayMode {
+    unsigned size, flags, height, width, surface_fields[14];
+    PixelFormat format;
+    unsigned caps_and_texture[5];
+};
 struct Surface;
 struct SurfaceMethods {
     void *other[21];
@@ -62,7 +71,10 @@ using Allocate = void *(*)(unsigned);
 using LayerWindow = void *(__attribute__((thiscall)) *)(void *, void *, int, int, void *, int);
 static_assert(__builtin_offsetof(LayerKey, text) == 4);
 static_assert(__builtin_offsetof(Interface, create_clipper) == 0x10);
+static_assert(__builtin_offsetof(Interface, get_mode) == 0x30);
 static_assert(__builtin_offsetof(Interface, set_mode) == 0x54);
+static_assert(__builtin_offsetof(DisplayMode, format) == 0x48);
+static_assert(sizeof(DisplayMode) == 124);
 static_assert(sizeof(Mode) == 6);
 static_assert(__builtin_offsetof(ClipperMethods, attach) == 0x20);
 static_assert(__builtin_offsetof(SurfaceMethods, get_format) == 0x54);
@@ -94,6 +106,23 @@ extern "C" const Mode *h4_fallback(Draw *draw, const Mode *modes, unsigned reque
         if (!mode.available || !mode.width || !mode.height || mode.width == requested)
             continue;
         if (draw->methods->set_mode(draw, mode.width, mode.height, 16, 0, 0) >= 0)
+            return &mode;
+    }
+
+    // A driver can reject every switch while the previous fullscreen mode
+    // is still usable. Ask DirectDraw what is active before sizing the client.
+    DisplayMode current{};
+    current.size = sizeof(current);
+    constexpr unsigned required = 0x1006; // DDSD_PIXELFORMAT | DDSD_WIDTH | DDSD_HEIGHT
+    constexpr unsigned rgb = 0x40;        // DDPF_RGB
+    if (draw->methods->get_mode(draw, &current) != 0 ||
+        (current.flags & required) != required || current.format.size != sizeof(PixelFormat) ||
+        !(current.format.flags & rgb) || (current.format.bits != 15 && current.format.bits != 16))
+        return nullptr;
+    for (int i = 0; i < 3; ++i) {
+        const Mode &mode = modes[i];
+        if (mode.available && mode.width && mode.height && mode.width == current.width &&
+            mode.height == current.height)
             return &mode;
     }
     return nullptr;

@@ -48,7 +48,9 @@ The expansion intro and its subtitles use the same centered layout. On larger sc
 
 Pick a size that your desktop and DirectDraw driver support. Windowed play needs at least 10 spare pixels across and 60 vertically. If either margin is smaller, the game forces fullscreen. A 1920×1080 desktop therefore needs fullscreen for the 1920×1080 build. The campaign editor is unchanged.
 
-If DirectDraw rejects the custom fullscreen size, Heroes4K tries the remaining 16-bit sizes reported by the driver, largest first. For example, the 4K copy may open at 1024×768 or 800×600. Check the selected size in Game Settings. The game window and controls follow the accepted size. If the driver rejects every option, the game can still be clipped. Try a smaller build and check the GOG display setup.
+If DirectDraw rejects the custom fullscreen size, Heroes4K tries the remaining 16-bit sizes reported by the driver, largest first. For example, the 4K copy may open at 1024×768 or 800×600. Check the selected size in Game Settings. The window and controls follow the accepted size.
+
+If every switch fails, Heroes4K checks whether the current 15- or 16-bit RGB display already matches an enabled size. It can keep playing at that size without another mode switch. If the driver cannot report a compatible mode, the game can still be clipped. Try a smaller build and check the GOG display setup.
 
 If DirectDraw initialization, access to the game window or creation of the first drawing surface fails, the mod exits during startup. When window clipping is unavailable, the game uses its existing path for drawing without a clipper. A failed pixel-format query no longer supplies stale color information.
 
