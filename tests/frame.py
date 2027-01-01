@@ -1,13 +1,23 @@
-"""Compare a private, unscaled QEMU PPM frame with the installed mod artwork."""
+"""Compare an unscaled QEMU PPM frame with local mod or stock artwork."""
 
 import argparse
 import struct
 from pathlib import Path
 
 from h4k.layers import decode_layout
-from h4k.modes import layout_for
+from h4k.modes import LAYOUTS, layout_for
 from h4k.resources import directory, member
+from h4k.screens import originals
 from heroes4k import resolution, stem
+
+
+def frame_size(value, stock):
+    if not stock:
+        return resolution(value)
+    for _, width, height in LAYOUTS:
+        if value.lower() == f"{width}x{height}":
+            return width, height
+    raise argparse.ArgumentTypeError("Use 800x600, 1024x768 or 1280x1024 with --stock")
 
 
 def read_ppm(stream, size):
@@ -56,12 +66,28 @@ def count_matches(pixels, size, points):
 
 
 def measure(pixels, size, source, scene):
-    """Report each region separately. Dynamic elements can cover part of the art."""
+    """Measure a custom screen using its generated Heroes4K archive."""
     skin = layout_for(*size)
-    w, h = size
-    dx, dy = (w - skin.width) // 2, (h - skin.height) // 2
     key = f"layers.{scene}.{skin.width:04}.h4d"
-    layers = decode_layout(member(source, directory(source), key))
+    return measure_layout(pixels, size, skin, scene, member(source, directory(source), key))
+
+
+def measure_stock(pixels, size, source, scene):
+    """Use the verified original layout of the mode actually shown."""
+    skin = next((s for s in LAYOUTS if (s.width, s.height) == size), None)
+    if skin is None:
+        raise ValueError("Expected an original game resolution")
+    key = f"layers.{scene}.{skin.width:04}.h4d"
+    return measure_layout(pixels, size, skin, scene, source[key])
+
+
+def measure_layout(pixels, size, skin, scene, encoded):
+    """Report each region separately. Dynamic elements can cover part of the art."""
+    w, h = size
+    if len(pixels) != w * h * 3:
+        raise ValueError("RGB buffer does not match the screen size")
+    dx, dy = (w - skin.width) // 2, (h - skin.height) // 2
+    layers = decode_layout(encoded)
     scores = {}
     for layer in layers:
         name = layer.name.lower()
@@ -103,19 +129,25 @@ def measure(pixels, size, source, scene):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", type=Path)
-    parser.add_argument("size", type=resolution)
+    parser.add_argument("size")
+    parser.add_argument("--stock", action="store_true", help="Check an original or fallback mode")
     parser.add_argument("scene", choices=["menu.main", "adventure", "town", "combat"])
     parser.add_argument("capture", type=Path)
     args = parser.parse_args()
     try:
+        size = frame_size(args.size, args.stock)
         with args.capture.open("rb") as stream:
-            pixels = read_ppm(stream, args.size)
-        path = args.game / "Data" / (stem(args.size) + ".h4r")
-        with path.open("rb") as source:
-            scores = measure(pixels, args.size, source, args.scene)
+            pixels = read_ppm(stream, size)
+        data = args.game / "Data"
+        if args.stock:
+            needed = [s for s in LAYOUTS if (s.width, s.height) == size]
+            scores = measure_stock(pixels, size, originals(data, needed), args.scene)
+        else:
+            with (data / (stem(size) + ".h4r")).open("rb") as source:
+                scores = measure(pixels, size, source, args.scene)
         for label, (matched, total) in scores.items():
             print(f"{label}  {matched}/{total} ({matched / total:.1%})")
-    except (OSError, ValueError) as error:
+    except (argparse.ArgumentTypeError, OSError, ValueError) as error:
         parser.error(str(error))
 
 

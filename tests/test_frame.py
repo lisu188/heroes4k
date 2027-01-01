@@ -1,11 +1,12 @@
 """Frame checks use synthetic colors, positions and archive members."""
 
+import argparse
 import io
 import unittest
 
 from h4k.layers import encode_layout
 from h4k.resources import archive
-from .frame import count_matches, measure, read_ppm, samples
+from .frame import count_matches, frame_size, measure, measure_stock, read_ppm, samples
 from .test_layouts import sample
 
 
@@ -45,3 +46,22 @@ class Frame(unittest.TestCase):
         self.assertEqual(scores, {"left": (1, 1), "right": (0, 1)})
         with self.assertRaises(ValueError):
             measure(pixels, size, io.BytesIO(data), "menu.main")
+
+    def test_stock_fallback(self):
+        size = frame_size("800X600", True)
+        self.assertEqual(size, (800, 600))
+        with self.assertRaises(argparse.ArgumentTypeError):
+            frame_size("800x600", False)
+        with self.assertRaises(argparse.ArgumentTypeError):
+            frame_size("3840x2160", True)
+        source = {
+            "layers.menu.main.0800.h4d": encode_layout(
+                [sample("New_Released", (799, 599, 800, 600))]
+            )
+        }
+        frame = bytes(3 * (800 * 600 - 1)) + bytes([255] * 3)
+        self.assertEqual(measure_stock(frame, size, source, "menu.main"), {"new_released": (1, 1)})
+        with self.assertRaises(ValueError):
+            measure_stock(frame, (1280, 720), source, "menu.main")
+        with self.assertRaises(ValueError):
+            measure_stock(frame[:-1], size, source, "menu.main")

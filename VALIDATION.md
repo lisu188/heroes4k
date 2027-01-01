@@ -10,7 +10,7 @@ python3 -B -m tests.display "$game"
 python3 -B -m tests.engine "$game"
 ```
 
-The first command includes 33 checks for the archive reader, palettes, packed alpha, controls, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing any runtime source under `src/`. This step uses freestanding 32-bit C++17 and GNU binutils with ELF i386 and i386pe support. The committed payload was built with g++ 13.3 and binutils 2.42. No 32-bit C++ runtime is needed. The assembly test skips if those tools are unavailable.
+The first command includes 34 checks for the archive reader, palettes, packed alpha, controls, frame measurements, fail-closed installation, rollback, output conflicts, reproducible assembly, launcher and zipapp. Regenerate `h4k/hooks.py` with `python3 tools/assemble.py` after changing any runtime source under `src/`. This step uses freestanding 32-bit C++17 and GNU binutils with ELF i386 and i386pe support. The committed payload was built with g++ 13.3 and binutils 2.42. No 32-bit C++ runtime is needed. The assembly test skips if those tools are unavailable.
 
 The second command checks the exact set of changed help fields and verifies the original table indices. It builds 1280×720, 1280×766, 1280×768, 1280×1022, 1280×1024, 1366×768, 1600×900, 1600×1000, 1920×1080, 2560×1440, 3440×1440, 3840×720, 1280×2160, 3838×2158 and 3840×2160. It also compares the standalone builds at 720p and 4K with their DLL counterparts. It reopens every generated archive and checks screen bounds, control images, position changes, resolution captions, section permissions, checksums and the original executable hash. On extended backgrounds and the sidebar, it compares every original image span after conversion to RGB565, including alpha where present. The frame uses spare palette slots or duplicates of existing 16-bit colors. Index zero remains reserved.
 
@@ -77,6 +77,12 @@ The optional verifier takes a full, unscaled QEMU P6 PPM capture from a private 
 ```bash
 python3 -B -m tests.frame "$game" 3840x2160 menu.main /private/menu.ppm
 python3 -B -m tests.frame "$game" 3840x2160 adventure /private/map.ppm
+```
+
+For an original or fallback mode use `--stock` with the actual screen size of 800×600, 1024×768 or 1280×1024. This reads the original verified layouts from the local game archives. The installation tests check that all twelve combinations of stock size and scene have measurable artwork and give zero matches on blank frames.
+
+```bash
+python3 -B -m tests.frame --stock "$game" 1024x768 menu.main /private/fallback.ppm
 ```
 
 The other scene names are `town` and `combat`. The check rejects truncated frames, extra data and different dimensions. It samples opaque pixels from the installed layer positions, skips black and near-black entries and allows up to eight levels of variation in each color channel for 16-bit display conversion. The output contains only regional counts. The program writes no capture or game data.
