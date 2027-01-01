@@ -15,10 +15,18 @@ struct Interface {
     RefCount add_ref, release;
     void *compact;
     Result (__attribute__((stdcall)) *create_clipper)(Draw *, unsigned, Clipper **, void *);
+    void *other[16];
+    Result (__attribute__((stdcall)) *set_mode)(Draw *, unsigned, unsigned, unsigned,
+                                                 unsigned, unsigned);
 };
 
 struct Draw {
     const Interface *methods;
+};
+
+struct Mode {
+    unsigned short width, height;
+    unsigned char available, padding;
 };
 
 struct ClipperMethods {
@@ -43,6 +51,8 @@ struct Surface {
     const SurfaceMethods *methods;
 };
 static_assert(__builtin_offsetof(Interface, create_clipper) == 0x10);
+static_assert(__builtin_offsetof(Interface, set_mode) == 0x54);
+static_assert(sizeof(Mode) == 6);
 static_assert(__builtin_offsetof(ClipperMethods, attach) == 0x20);
 static_assert(__builtin_offsetof(SurfaceMethods, get_format) == 0x54);
 static_assert(sizeof(PixelFormat) == 32);
@@ -62,6 +72,20 @@ extern "C" Result h4_draw4(Create factory, void **output, const void *iid) {
     if (status < 0)
         *output = nullptr;
     return status;
+}
+
+// On rejection of the custom fullscreen mode, try the remaining stock
+// slots in descending size. Only the custom slot is enabled by the builder.
+// The game's DirectDraw enumerator marks each available 16-bit stock slot.
+extern "C" const Mode *h4_fallback(Draw *draw, const Mode *modes, unsigned requested) {
+    for (int i = 2; i >= 0; --i) {
+        const Mode &mode = modes[i];
+        if (!mode.available || !mode.width || !mode.height || mode.width == requested)
+            continue;
+        if (draw->methods->set_mode(draw, mode.width, mode.height, 16, 0, 0) >= 0)
+            return &mode;
+    }
+    return nullptr;
 }
 
 // The original rendering and cleanup paths already support a null clipper.

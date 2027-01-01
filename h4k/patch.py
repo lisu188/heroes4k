@@ -287,6 +287,9 @@ class Image:
         self.hook(0x8D2CC5, "surface_format")
         self.hook(0x8D2CDB, "window_clipper", 0x8D2D00 - 0x8D2CDB)
         self.hook(0x8D2DEF, "surface_format", 7)
+        self.hook(0x8D3933, "display_surface")
+        for va in (0x773F59, 0x4B57C6):
+            self.hook(va, "resize_client")
         self.hook(0x76DBD8, "menu_picture")
         self.hook(0x8B683A, "town_picture")
         for va in (0x62AE28, 0x62C608):

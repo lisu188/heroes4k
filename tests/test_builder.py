@@ -45,7 +45,9 @@ class Builder(unittest.TestCase):
     def test_dll_exports_and_relocation(self):
         normal, (_, at_link) = dll_sections(0x1200000)
         shifted, (_, at_load) = dll_sections()
-        self.assertEqual(len(normal), 20)
+        self.assertEqual(len(normal), 22)
+        self.assertIn("display_surface", normal)
+        self.assertIn("resize_client", normal)
         self.assertIn("load_stat", normal)
         self.assertIn("overlay", normal)
         self.assertEqual({name: addr + 0x300000 for name, addr in normal.items()}, shifted)
