@@ -8,10 +8,12 @@ import unittest
 from h4k.layers import encode_layout
 from h4k.modes import Layout
 from h4k.resources import archive
+from h4k.screens import surround
 from .frame import (
     count_matches,
     frame_size,
     measure,
+    measure_layout,
     measure_stock,
     picture_samples,
     read_ppm,
@@ -75,6 +77,28 @@ class Frame(unittest.TestCase):
             measure_stock(frame, (1280, 720), source, "menu.main")
         with self.assertRaises(ValueError):
             measure_stock(frame[:-1], size, source, "menu.main")
+
+    def test_menu_bevels_between_grid_points(self):
+        skin = Layout(0, 14, 14)
+        for dx, dy in [(11, 0), (0, 11), (11, 11), (1, 1)]:
+            w, h = 14 + 2 * dx, 14 + 2 * dy
+            layer = sample("Background", (dx, dy, dx + 14, dy + 14))
+            surround(layer, 2 * dx, 2 * dy, 14, 14)
+            data = encode_layout([layer])
+            # Only the single light line on the right is present.
+            frame = bytearray(w * h * 3)
+            if dx:
+                for y in range(dy, dy + 14):
+                    pos = 3 * (y * w + w - dx)
+                    frame[pos : pos + 3] = bytes([166, 112, 62])
+            scores = measure_layout(frame, (w, h), skin, "menu.main", data)
+            for side, margin in (("left", dx), ("right", dx), ("top", dy), ("bottom", dy)):
+                key = side + " bevel"
+                if margin:
+                    hits = 2 if side == "right" else 0
+                    self.assertEqual(scores[key], (hits, 2 if margin == 1 else 6))
+                else:
+                    self.assertNotIn(key, scores)
 
     def test_center_picture(self):
         # Two distinctive colors, two covered by buttons and four black pixels.

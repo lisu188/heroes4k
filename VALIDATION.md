@@ -91,9 +91,19 @@ Interpret the numbers by region. For example, the menu frame alone can also matc
 
 The local calibration used sparse synthetic frames populated only at the reference positions. At 3840×2160 it matched 52,763 menu frame and button samples, 11,662 menu picture samples, 31,438 adventure samples, 1,819 town samples and 680 combat samples. Shifting that sparse test pattern one pixel to the right gave zero matches. Empty frames also gave zero matches at 1280×720, 1366×768, 1920×1080 and 3840×2160. These are calibration results, separate from a real game run.
 
+The checker also samples each menu bevel separately. A twelve-pixel grid can miss the five-pixel trim altogether. On a 4K frame the new checks cover 258 bright points on each vertical edge and 321 on each horizontal edge. A missing margin has no bevel to measure. The tests include horizontal padding alone, vertical padding alone and one-pixel margins.
+
 ## Observations
 
 ### Windows
+
+The first fullscreen run used the DLL from `94d6495` and the frame checker from `194432d` on Windows 98 SE 4.10.2222. The private QEMU guest used a Pentium III, 256 MiB RAM, 128 MiB VGA, the Default Monitor with EDID off and a maximum mode of 3840×2160. The game used system DirectDraw. Audio output, network and host display were disabled. The game files and Windows image had separate disposable write layers.
+
+* The guest's loader rejected a deliberately incomplete test copy missing `Heroes4K.dll`. The unmodified GOG executable and the default Heroes4K executable both needed `DDRAW.DLL:DirectDrawCreateEx`, which this Windows installation did not export.
+* `Heroes4K-DDraw4.exe` with the 22-export DLL reached a 3840×2160 framebuffer. The menu occupied (1280, 568) through (2559, 1591). All five released buttons matched over 91% of their reference samples. The picture matched 11,533 of 11,662. Options opened Game Settings with 3840×2160 and Full Screen selected.
+* Two visual defects remained in this build. The expansion cinematic was in the upper left. Both the stable menu and its redraw after settings had black margins, with 0 of 48,398 outer frame samples matched. Checking the first capture again found 0 of 1,158 bevel samples.
+* Normal mouse input started **Head of the Dragon**. All top, left and bottom border samples matched, as did 80.84% on the right, which also contains active controls. The sidebar opened Kingdom Overview with 750 gold per day. The town thumbnail opened Belg. Clicking its building showed 19 Berserkers in recruitment. Closing both panels returned to the map.
+* After a manual save, clicking a distant spot on the minimap moved the view into the fog of war. Loading the selected save brought back the town and the hero. Clicking the Centaurs plotted a route, and a second click sent the hero into combat. The battlefield was centered, a manual move changed the hero's position and the crossed swords enabled automatic combat.
 
 Before the DLL change, on Windows 11 with Python 3.13, the builder created and read back 1280×720, 1366×768, 1920×1080 and 3840×2160 copies in a separate directory. With the bundled GOG DirectDraw wrapper, the 4K game created a 3840×2160 client area on a private Windows desktop. That checks the size reported by Windows. The capture selected a helper window, so this run provides no visual or performance evidence.
 
