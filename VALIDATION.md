@@ -108,6 +108,8 @@ The menu at `0x76D9B0` clears the previous child windows and loads both a layout
 
 The display suite calls the real case-insensitive layer lookup and records both constructor calls. It checks creation order, arguments, stack balance and the original picture position in both builds. A missing layout, a missing layer, an unsuccessful allocation or a switch to an original resolution skips the extra window. For a live check, open Settings more than once, switch to a stock mode and back, and compare the picture, button input and all four bevels after each redraw.
 
+The original test put a layout pointer at the start of the menu's resource handle. The second Windows run exposed that mistake. The game stores a reference at offset `0xD0` and the layout at `0xD4`. Its button code reads the second field at `0x76DC96` before calling the layer lookup at `0x76DCCE`. The test now runs the game's own handle addressing, assignment and pointer load at `0x76DB2D`, `0x776847` and `0x76DC96`. It failed in both the DLL and standalone builds with the original hook. Both pass after correcting the layout argument.
+
 ## Observations
 
 ### Windows
@@ -131,6 +133,15 @@ The [Windows observer from Pharaoh HD](https://github.com/lisu188/pharaoh-hd/tre
 | 771232 | 800×600 | 800×600 | Windows desktop after quitting |
 
 During each mode change, the window briefly measured 19 pixels short. The first matching display sample could still show a blank transition. The content checks used later stable frames and mouse input.
+
+#### Second Windows run
+
+The guest used the build from `5e37fc9` and the frame checker from `a98550a`. Both runs used the same Windows image and display driver. The private Windows overlay used copy-on-read for this run.
+
+* With the older 20-export DLL, Windows refused the same DirectDraw 4 executable and named the missing `HEROES4K.DLL:display_surface` import.
+* With DLL `656467b2`, two 3840×2160 movie frames matched 15,624 and 15,566 of 15,680 samples in the centered frame. The 640×480 animation started at (1600, 700). Both the picture and the subtitle area changed during playback. The game returned to the desktop before reaching the 4K menu on two launches. This led to the layout correction above.
+* The guest rejected 1366×768. The game opened at 1280×1024 with the matching resolution selected and the custom 1366×768 caption still in the middle slot. The picture matched 11,533 of 11,662 samples. The Options button switched the game to 800×600, where the picture matched 4,283 of 4,307 samples. Selecting 1366×768 again restored the same 1280×1024 menu and the same selection in Game Settings. Both frames and the settings crops matched their first observations byte for byte. Quit returned to the desktop.
+* The observer matched the 16-bit guest screen and foreground client at 139,860 ms (1280×1024), 185,813 ms (800×600) and 212,029 ms (1280×1024). The private save from the first test stayed unchanged.
 
 Before the DLL change, on Windows 11 with Python 3.13, the builder created and read back 1280×720, 1366×768, 1920×1080 and 3840×2160 copies in a separate directory. With the bundled GOG DirectDraw wrapper, the 4K game created a 3840×2160 client area on a private Windows desktop. That checks the size reported by Windows. The capture selected a helper window, so this run provides no visual or performance evidence.
 

@@ -62,6 +62,8 @@ For a copy with the same code built in, clear **Load Heroes4K.dll at startup** i
 
 ### Upgrade or roll back
 
+**If you built from PRs #18 through #21, rebuild before playing.** Those versions can exit just before the main menu on a padded screen. The affected DLLs have SHA-256 prefixes `0ea3511f` and `656467b2`. The corrected DLL starts with `1bea3d8d`. Standalone builds contain the menu code in the executable and also need rebuilding. Replace any packaged launcher that still generates the affected versions.
+
 Close the game and move the previous **generated** executables, DLL, launcher, readme, license and corresponding `Data/Heroes4K*.h4r` files together to a backup folder. Keep the original game files, personal modifications, saves and scores in place. Build all the sizes you use with one version of the builder, then repeat the command with `--verify`. The fullscreen fallback uses two new DLL exports. An older DLL with only 20 exports cannot start a copy that needs 22. To roll back, move the newer generated files aside and restore the complete previous set.
 
 ### Older DirectDraw drivers
@@ -94,6 +96,8 @@ The local overlay also corrects the Ankh of Life bonus, Grandmaster Melee defens
 ## Validation and references
 
 The DLL build with `--directdraw4` reached the 3840×2160 fullscreen menu, adventure map, Kingdom Overview, town, recruitment and combat on Windows 98 SE under QEMU. The test also saved and reloaded a scenario. Gameplay with the GOG display wrapper on modern Windows still needs verification.
+
+A second Windows test confirmed the centered expansion intro and the fallback from 1366×768 to 1280×1024. It exposed an incorrect lookup in the padded menu. The correction passes the independent menu test and is awaiting a Windows replay.
 
 See [validation](VALIDATION.md) for tests and limitations. The optional [frame check](VALIDATION.md#compare-a-private-frame) compares the menu picture, borders, buttons and game panels against local artwork without uploading the capture. Use the actual display size and add `--stock` after a fallback to an original resolution.
 

@@ -150,6 +150,11 @@ class Display(unittest.TestCase):
             """)
 
         ranges = [
+            # Use the original menu's handle address, assignment and layer
+            # lookup argument. The handle owns a reference and a layout.
+            *block(0x76DB2D, 0x76DB33),
+            *block(0x776847, 0x77684C),
+            *block(0x76DC96, 0x76DC9C),
             *block(0x76DBCA, 0x76DBDD),
             (0x58E950, 0x58EA2B),
             (0x8E2FE0, 0x8E3033),
@@ -181,10 +186,18 @@ class Display(unittest.TestCase):
                 rep stosd
                 mov dword ptr [0xad2508], {w}
                 mov dword ptr [0xad250c], {h}
-                mov dword ptr [0x2100d0], {layout}
+                mov esi, 0x210000
+                call 0x76db2d
+                mov esi, ecx
+                mov edi, 0x211800
+                mov eax, {layout}
+                call 0x776847
                 mov dword ptr [0x213008], {name}
                 mov dword ptr [0x210800], {allocation}
                 mov esi, 0x210000
+                call 0x76dc96
+                mov eax, ecx
+                call put
                 xor ebp, ebp
                 xor ebx, ebx
                 mov eax, 0x215000
@@ -198,7 +211,7 @@ class Display(unittest.TestCase):
             found = padded and layout and name == 0x220000
             attached = bool(found and allocation)
             order = 2 if attached else 1
-            expected += [0, order, 0xC8 if found else 0]
+            expected += [layout, 0, order, 0xC8 if found else 0]
             expected += [1, allocation, 0x213000, 0, 0, 0x210000, 1] if attached else [0] * 7
             dx, dy = (1280, 568) if padded else (0, 0)
             expected += [order, 0x215000, 0x2100C8, dx, dy, 0x210000, 1]
